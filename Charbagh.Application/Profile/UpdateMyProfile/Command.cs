@@ -1,3 +1,4 @@
+using Charbagh.Application.Profile.Common;
 using MediatR;
 
 namespace Charbagh.Application.Profile.UpdateMyProfile;
@@ -9,4 +10,4 @@ public sealed record UpdateMyProfileCommand(
     Gender Gender,
     string? Address,
     string? Bio
-) : IRequest<Profile.Common.MyProfileDto>;
+) : IRequest<MyProfileDto>;
