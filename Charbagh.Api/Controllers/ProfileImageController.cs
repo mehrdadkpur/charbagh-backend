@@ -95,6 +95,7 @@ public sealed class ProfileImageController : ControllerBase
         var temporaryPath = Path.Combine(uploadDirectory, $"{Guid.NewGuid():N}.tmp");
         var previousUrl = user.ProfileImageUrl;
 
+        var imageUrl = $"{Request.Scheme}://{Request.Host}/uploads/images/profiles/{fileName}";
         try
         {
             input.Position = 0;
@@ -115,13 +116,8 @@ public sealed class ProfileImageController : ControllerBase
 
             await image.SaveAsync(temporaryPath, new WebpEncoder { Quality = 82 }, cancellationToken);
             System.IO.File.Move(temporaryPath, finalPath);
-
-            var imageUrl = $"{Request.Scheme}://{Request.Host}/uploads/images/profiles/{fileName}";
             user.SetProfileImageUrl(imageUrl);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-            DeleteManagedPreviousImage(previousUrl, uploadDirectory);
-            return Ok(new { profileImageUrl = imageUrl });
         }
         catch
         {
@@ -131,6 +127,9 @@ public sealed class ProfileImageController : ControllerBase
                 System.IO.File.Delete(finalPath);
             throw;
         }
+
+        DeleteManagedPreviousImage(previousUrl, uploadDirectory);
+        return Ok(new { profileImageUrl = imageUrl });
     }
 
     [HttpDelete]
