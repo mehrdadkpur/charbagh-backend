@@ -7,7 +7,7 @@ public sealed record UpdateMyProfileCommand(
     string FirstName,
     string LastName,
     DateOnly? BirthDate,
-    Gender Gender,
+    Gender? Gender,
     string? Address,
     string? Bio
 ) : IRequest<MyProfileDto>;
