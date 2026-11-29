@@ -1,3 +1,4 @@
+using Charbagh.Application.Profile.ChangeMyPassword;
 using Charbagh.Application.Profile.GetMyProfile;
 using Charbagh.Application.Profile.UpdateMyProfile;
 using MediatR;
@@ -23,6 +24,23 @@ public sealed class ProfileController : ControllerBase
     {
         var result = await _sender.Send(new GetMyProfileQuery(), cancellationToken);
         return Ok(result);
+    }
+
+    [HttpPost("change-password")]
+    public async Task<IActionResult> ChangeMyPassword(
+        [FromBody] ChangeMyPasswordCommand command,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _sender.Send(command, cancellationToken);
+            return NoContent();
+        }
+        catch (ArgumentException exception)
+        {
+            ModelState.AddModelError("password", exception.Message);
+            return ValidationProblem(ModelState);
+        }
     }
 
     [HttpPut("me")]
