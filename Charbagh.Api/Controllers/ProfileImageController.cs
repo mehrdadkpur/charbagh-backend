@@ -119,6 +119,22 @@ public sealed class ProfileImageController : ControllerBase
             user.SetProfileImageUrl(imageUrl);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
+        catch (UnknownImageFormatException)
+        {
+            if (System.IO.File.Exists(temporaryPath))
+                System.IO.File.Delete(temporaryPath);
+            if (System.IO.File.Exists(finalPath))
+                System.IO.File.Delete(finalPath);
+            return BadRequest(new { message = "ساختار فایل تصویر معتبر نیست." });
+        }
+        catch (InvalidImageContentException)
+        {
+            if (System.IO.File.Exists(temporaryPath))
+                System.IO.File.Delete(temporaryPath);
+            if (System.IO.File.Exists(finalPath))
+                System.IO.File.Delete(finalPath);
+            return BadRequest(new { message = "محتوای تصویر قابل پردازش نیست." });
+        }
         catch
         {
             if (System.IO.File.Exists(temporaryPath))
