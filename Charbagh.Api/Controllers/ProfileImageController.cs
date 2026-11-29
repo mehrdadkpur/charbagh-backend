@@ -99,7 +99,7 @@ public sealed class ProfileImageController : ControllerBase
         try
         {
             input.Position = 0;
-            using var image = await Image.LoadAsync<Rgba32>(input, cancellationToken);
+            using var image = await Image.LoadAsync<Rgba32>(new DecoderOptions { MaxFrames = 1 }, input, cancellationToken);
             image.Mutate(operation => operation
                 .AutoOrient()
                 .Resize(new ResizeOptions
