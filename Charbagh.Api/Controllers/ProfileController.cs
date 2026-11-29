@@ -38,8 +38,7 @@ public sealed class ProfileController : ControllerBase
         }
         catch (ArgumentException exception)
         {
-            ModelState.AddModelError("password", exception.Message);
-            return ValidationProblem(ModelState);
+            return BadRequest(new { message = exception.Message });
         }
     }
 
