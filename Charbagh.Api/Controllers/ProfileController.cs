@@ -30,7 +30,15 @@ public sealed class ProfileController : ControllerBase
         [FromBody] UpdateMyProfileCommand command,
         CancellationToken cancellationToken)
     {
-        var result = await _sender.Send(command, cancellationToken);
-        return Ok(result);
+        try
+        {
+            var result = await _sender.Send(command, cancellationToken);
+            return Ok(result);
+        }
+        catch (ArgumentException exception)
+        {
+            ModelState.AddModelError("profile", exception.Message);
+            return ValidationProblem(ModelState);
+        }
     }
 }
