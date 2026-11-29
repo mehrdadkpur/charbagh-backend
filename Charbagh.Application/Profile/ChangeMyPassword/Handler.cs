@@ -56,14 +56,14 @@ public sealed class ChangeMyPasswordHandler : IRequestHandler<ChangeMyPasswordCo
             cancellationToken);
 
         if (user is null || user.PasswordHash is null || user.PasswordSalt is null)
-            throw new UnauthorizedAccessException("Current password is incorrect.");
+            throw new ArgumentException("Current password is incorrect.");
 
         if (!_passwordHasher.VerifyPassword(
             request.CurrentPassword,
             user.PasswordHash,
             user.PasswordSalt))
         {
-            throw new UnauthorizedAccessException("Current password is incorrect.");
+            throw new ArgumentException("Current password is incorrect.");
         }
 
         if (_passwordHasher.VerifyPassword(
