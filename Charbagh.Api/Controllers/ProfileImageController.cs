@@ -95,7 +95,7 @@ public sealed class ProfileImageController : ControllerBase
         var temporaryPath = Path.Combine(uploadDirectory, $"{Guid.NewGuid():N}.tmp");
         var previousUrl = user.ProfileImageUrl;
 
-        var imageUrl = $"{Request.Scheme}://{Request.Host}/uploads/images/profiles/{fileName}";
+        var imageUrl = $"/uploads/images/profiles/{fileName}";
         try
         {
             input.Position = 0;
@@ -191,14 +191,15 @@ public sealed class ProfileImageController : ControllerBase
         if (string.IsNullOrWhiteSpace(imageUrl))
             return;
 
-        if (!Uri.TryCreate(imageUrl, UriKind.Absolute, out var uri))
-            return;
+        var imagePath = Uri.TryCreate(imageUrl, UriKind.Absolute, out var uri)
+            ? uri.AbsolutePath
+            : imageUrl;
 
         var prefix = "/uploads/images/profiles/";
-        if (!uri.AbsolutePath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        if (!imagePath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             return;
 
-        var fileName = Path.GetFileName(uri.AbsolutePath);
+        var fileName = Path.GetFileName(imagePath);
         if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(fileName), "N", out _) ||
             !string.Equals(Path.GetExtension(fileName), ".webp", StringComparison.OrdinalIgnoreCase))
             return;
