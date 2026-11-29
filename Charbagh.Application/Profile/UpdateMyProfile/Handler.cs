@@ -38,8 +38,8 @@ public sealed class UpdateMyProfileHandler : IRequestHandler<UpdateMyProfileComm
         if (string.IsNullOrWhiteSpace(lastName))
             throw new ArgumentException("Last name is required.");
 
-        if (!Enum.IsDefined(request.Gender))
-            throw new ArgumentException("Invalid gender.");
+        if (!request.Gender.HasValue || !Enum.IsDefined(request.Gender.Value))
+            throw new ArgumentException("A valid gender is required.");
 
         if (request.BirthDate.HasValue &&
             request.BirthDate.Value > DateOnly.FromDateTime(DateTime.UtcNow))
@@ -55,7 +55,7 @@ public sealed class UpdateMyProfileHandler : IRequestHandler<UpdateMyProfileComm
             firstName,
             lastName,
             request.BirthDate,
-            request.Gender,
+            request.Gender.Value,
             request.Address,
             request.Bio);
 
