@@ -191,6 +191,26 @@ public class User : BaseEntity
     }
     #endregion
 
+    #region Self-service Profile
+    public void UpdateProfileInformation(
+        string firstName,
+        string lastName,
+        DateOnly? birthDate,
+        Gender gender,
+        string? address,
+        string? bio)
+    {
+        FirstName = firstName.Trim();
+        LastName = lastName.Trim();
+        BirthDate = birthDate;
+        Gender = gender;
+        Address = address?.Trim();
+        Bio = bio?.Trim();
+
+        MarkAsUpdated();
+    }
+    #endregion
+
     #region Personal Information 
     public void UpdatePersonalInformation( string firstName, string lastName, string mobile, Gender gender, string? email = null, string? nationalIdentificationNumber = null, DateOnly? birthDate = null, string? address = null, string? bio = null, string? profileImageUrl = null) 
     { 
