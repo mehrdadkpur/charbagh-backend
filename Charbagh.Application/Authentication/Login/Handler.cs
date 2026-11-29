@@ -98,9 +98,7 @@ public sealed class LoginHandler : IRequestHandler<LoginCommand, LoginResponse>
 
         var refreshTokenValue = _refreshTokenGenerator.Generate();
         var refreshTokenExpiresAt = DateTime.UtcNow.AddDays(_jwtSettings.RefreshTokenDays);
-        var refreshToken = RefreshToken.Create(
-            user.Id, refreshTokenValue, refreshTokenExpiresAt,
-            request.IpAddress, request.UserAgent, loginHistoryId: loginHistory.Id);
+        var refreshToken = Charbagh.Domain.Entities.Identity.RefreshToken.Create(user.Id, refreshTokenValue, refreshTokenExpiresAt,request.IpAddress, request.UserAgent, loginHistoryId: loginHistory.Id);
 
         await _loginHistoryRepository.AddAsync(loginHistory, cancellationToken);
         await _refreshTokenRepository.AddAsync(refreshToken, cancellationToken);

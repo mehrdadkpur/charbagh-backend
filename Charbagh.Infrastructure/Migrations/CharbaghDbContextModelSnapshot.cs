@@ -1272,6 +1272,11 @@ namespace Charbagh.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("AttemptedMobile")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -1289,11 +1294,6 @@ namespace Charbagh.Infrastructure.Migrations
 
                     b.Property<bool>("IsSuccessful")
                         .HasColumnType("bit");
-
-                    b.Property<string>("AttemptedMobile")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
 
                     b.Property<DateTime>("LoginAt")
                         .HasColumnType("datetime2");
@@ -1424,12 +1424,12 @@ namespace Charbagh.Infrastructure.Migrations
                     b.Property<DateTime>("ExpiresAt")
                         .HasColumnType("datetime2");
 
-                    b.Property<Guid?>("LoginHistoryId")
-                        .HasColumnType("uniqueidentifier");
-
                     b.Property<string>("IpAddress")
                         .HasMaxLength(45)
                         .HasColumnType("nvarchar(45)");
+
+                    b.Property<Guid?>("LoginHistoryId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ReplacedByToken")
                         .HasMaxLength(500)
