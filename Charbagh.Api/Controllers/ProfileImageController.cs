@@ -1,12 +1,8 @@
 using Charbagh.Application.Abstractions.Persistence;
 using Charbagh.Application.Abstractions.Security;
-using Charbagh.Domain.Entities.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Webp;
-using SixLabors.ImageSharp.PixelFormats;
-using SixLabors.ImageSharp.Processing;
+using SkiaSharp;
 
 namespace Charbagh.Api.Controllers;
 
@@ -64,76 +60,27 @@ public sealed class ProfileImageController : ControllerBase
         if (!HasAllowedSignature(bytes))
             return BadRequest(new { message = "فقط تصاویر واقعی JPEG، PNG و WebP پذیرفته می‌شوند." });
 
-        input.Position = 0;
-        ImageInfo? imageInfo;
-        try
-        {
-            imageInfo = await Image.IdentifyAsync(input, cancellationToken);
-        }
-        catch (UnknownImageFormatException)
-        {
-            return BadRequest(new { message = "ساختار فایل تصویر معتبر نیست." });
-        }
-        catch (InvalidImageContentException)
-        {
-            return BadRequest(new { message = "محتوای تصویر قابل پردازش نیست." });
-        }
+        var normalizedImage = NormalizeImage(bytes);
+        if (normalizedImage is null)
+            return BadRequest(new { message = "محتوای تصویر معتبر نیست یا قابل پردازش نیست." });
 
-        if (imageInfo is null ||
-            imageInfo.Width <= 0 || imageInfo.Height <= 0 ||
-            imageInfo.Width > MaxDimension || imageInfo.Height > MaxDimension ||
-            (long)imageInfo.Width * imageInfo.Height > MaxPixels)
-        {
-            return BadRequest(new { message = "ابعاد تصویر معتبر نیست؛ حداکثر هر ضلع ۸۱۹۲ پیکسل و مجموع ۱۶ مگاپیکسل است." });
-        }
-
-        var uploadDirectory = Path.Combine(_environment.WebRootPath ?? Path.Combine(_environment.ContentRootPath, "wwwroot"), "uploads", "images", "profiles");
+        var uploadDirectory = Path.Combine(
+            _environment.WebRootPath ?? Path.Combine(_environment.ContentRootPath, "wwwroot"),
+            "uploads", "images", "profiles");
         Directory.CreateDirectory(uploadDirectory);
 
         var fileName = $"{Guid.NewGuid():N}.webp";
         var finalPath = Path.Combine(uploadDirectory, fileName);
         var temporaryPath = Path.Combine(uploadDirectory, $"{Guid.NewGuid():N}.tmp");
         var previousUrl = user.ProfileImageUrl;
-
         var imageUrl = $"/uploads/images/profiles/{fileName}";
+
         try
         {
-            input.Position = 0;
-            using var image = await Image.LoadAsync<Rgba32>(new DecoderOptions { MaxFrames = 1 }, input, cancellationToken);
-            image.Mutate(operation => operation
-                .AutoOrient()
-                .Resize(new ResizeOptions
-                {
-                    Size = new Size(512, 512),
-                    Mode = ResizeMode.Crop,
-                    Position = AnchorPositionMode.Center
-                }));
-
-            image.Metadata.ExifProfile = null;
-            image.Metadata.IccProfile = null;
-            image.Metadata.XmpProfile = null;
-            image.Metadata.IptcProfile = null;
-
-            await image.SaveAsync(temporaryPath, new WebpEncoder { Quality = 82 }, cancellationToken);
+            await System.IO.File.WriteAllBytesAsync(temporaryPath, normalizedImage, cancellationToken);
             System.IO.File.Move(temporaryPath, finalPath);
             user.SetProfileImageUrl(imageUrl);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
-        }
-        catch (UnknownImageFormatException)
-        {
-            if (System.IO.File.Exists(temporaryPath))
-                System.IO.File.Delete(temporaryPath);
-            if (System.IO.File.Exists(finalPath))
-                System.IO.File.Delete(finalPath);
-            return BadRequest(new { message = "ساختار فایل تصویر معتبر نیست." });
-        }
-        catch (InvalidImageContentException)
-        {
-            if (System.IO.File.Exists(temporaryPath))
-                System.IO.File.Delete(temporaryPath);
-            if (System.IO.File.Exists(finalPath))
-                System.IO.File.Delete(finalPath);
-            return BadRequest(new { message = "محتوای تصویر قابل پردازش نیست." });
         }
         catch
         {
@@ -162,9 +109,64 @@ public sealed class ProfileImageController : ControllerBase
         user.SetProfileImageUrl(null);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        var uploadDirectory = Path.Combine(_environment.WebRootPath ?? Path.Combine(_environment.ContentRootPath, "wwwroot"), "uploads", "images", "profiles");
+        var uploadDirectory = Path.Combine(
+            _environment.WebRootPath ?? Path.Combine(_environment.ContentRootPath, "wwwroot"),
+            "uploads", "images", "profiles");
         DeleteManagedPreviousImage(previousUrl, uploadDirectory);
         return NoContent();
+    }
+
+    private static byte[]? NormalizeImage(byte[] bytes)
+    {
+        try
+        {
+            using var stream = new MemoryStream(bytes, writable: false);
+            using var codec = SKCodec.Create(stream);
+            if (codec is null)
+                return null;
+
+            var sourceInfo = codec.Info;
+            if (sourceInfo.Width <= 0 || sourceInfo.Height <= 0 ||
+                sourceInfo.Width > MaxDimension || sourceInfo.Height > MaxDimension ||
+                (long)sourceInfo.Width * sourceInfo.Height > MaxPixels)
+                return null;
+
+            using var bitmap = SKBitmap.Decode(codec);
+            if (bitmap is null)
+                return null;
+
+            var side = Math.Min(bitmap.Width, bitmap.Height);
+            var left = (bitmap.Width - side) / 2;
+            var top = (bitmap.Height - side) / 2;
+            var source = new SKRect(left, top, left + side, top + side);
+            var destination = new SKRect(0, 0, 512, 512);
+            var outputInfo = new SKImageInfo(512, 512, SKColorType.Rgba8888, SKAlphaType.Premul);
+
+            using var surface = SKSurface.Create(outputInfo);
+            if (surface is null)
+                return null;
+
+            surface.Canvas.Clear(SKColors.Transparent);
+            using var paint = new SKPaint
+            {
+                IsAntialias = true,
+                FilterQuality = SKFilterQuality.High
+            };
+            surface.Canvas.DrawBitmap(bitmap, source, destination, paint);
+
+            using var image = surface.Snapshot();
+            using var encoded = image.Encode(SKEncodedImageFormat.Webp, 82);
+            if (encoded is null)
+                return null;
+
+            using var output = new MemoryStream();
+            encoded.SaveTo(output);
+            return output.ToArray();
+        }
+        catch (SKException)
+        {
+            return null;
+        }
     }
 
     private static bool HasAllowedSignature(byte[] bytes)
@@ -195,7 +197,7 @@ public sealed class ProfileImageController : ControllerBase
             ? uri.AbsolutePath
             : imageUrl;
 
-        var prefix = "/uploads/images/profiles/";
+        const string prefix = "/uploads/images/profiles/";
         if (!imagePath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             return;
 
