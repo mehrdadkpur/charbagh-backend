@@ -209,6 +209,11 @@ public class User : BaseEntity
 
         MarkAsUpdated();
     }
+    public void SetProfileImageUrl(string? profileImageUrl)
+    {
+        ProfileImageUrl = profileImageUrl?.Trim();
+        MarkAsUpdated();
+    }
     #endregion
 
     #region Personal Information 
