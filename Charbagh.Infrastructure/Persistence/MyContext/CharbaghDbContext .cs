@@ -62,6 +62,7 @@ public sealed class CharbaghDbContext : DbContext
     public DbSet<Transaction> Transactions => Set<Transaction>();
     public DbSet<DiscountType> DiscountTypes => Set<DiscountType>();
     public DbSet<Discount> Discounts => Set<Discount>();
+    public DbSet<SiteAppearance> SiteAppearances => Set<SiteAppearance>();
 
 
 
