@@ -195,6 +195,25 @@ namespace Charbagh.Infrastructure.Migrations
                     b.ToTable("Blogs", (string)null);
                 });
 
+            modelBuilder.Entity("Charbagh.Domain.Entities.Settings.SiteAppearance", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedNever()
+                        .HasColumnType("int");
+
+                    b.Property<string>("ActivePaletteId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SiteAppearance", (string)null);
+                });
+
             modelBuilder.Entity("Charbagh.Domain.Entities.CMS.AnnouncementBanner", b =>
                 {
                     b.Property<Guid>("Id")
