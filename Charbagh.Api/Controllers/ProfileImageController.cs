@@ -163,7 +163,7 @@ public sealed class ProfileImageController : ControllerBase
             encoded.SaveTo(output);
             return output.ToArray();
         }
-        catch (SKException)
+        catch 
         {
             return null;
         }
