@@ -13,6 +13,5 @@ public sealed class SiteAppearanceConfiguration : IEntityTypeConfiguration<SiteA
         builder.Property(x => x.Id).ValueGeneratedNever();
         builder.Property(x => x.ActivePaletteId).IsRequired().HasMaxLength(64);
         builder.Property(x => x.UpdatedAtUtc).IsRequired();
-        builder.HasData(SiteAppearance.CreateDefault());
     }
 }
