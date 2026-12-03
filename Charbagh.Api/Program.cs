@@ -16,6 +16,9 @@ using Charbagh.Application.Abstractions.Persistence;
 
 const string FrontendCorsPolicy = "FrontendCors";
 var builder = WebApplication.CreateBuilder(args);
+var allowedFrontendOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>() ?? ["http://localhost:3000"];
 var jwtSettings =builder.Configuration.GetSection("Jwt").Get<JwtSettings>()?? throw new InvalidOperationException("JWT settings are not configured.");
 
 // Services
@@ -24,7 +27,7 @@ builder.Services.AddCors(options =>
     options.AddPolicy(FrontendCorsPolicy, policy =>
     {
         policy
-            .WithOrigins("http://localhost:3000")
+            .WithOrigins(allowedFrontendOrigins)
             .AllowAnyHeader()
             .AllowAnyMethod();
     });

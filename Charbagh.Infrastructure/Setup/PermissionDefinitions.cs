@@ -11,6 +11,9 @@ internal static class PermissionDefinitions
 {
     public static readonly IReadOnlyList<PermissionDefinition> All =
     [
+        // Global site appearance
+        new("Appearance", "appearance.manage", PermissionAction.Manage, "مدیریت پالت رنگی سایت"),
+
         // Identity - Users
         new("Users", "users.view", PermissionAction.View, "مشاهده کاربران"),
         new("Users", "users.create", PermissionAction.Create, "ایجاد کاربر"),
