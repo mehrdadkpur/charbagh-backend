@@ -12,7 +12,10 @@ public sealed class InvoiceItemConfiguration : IEntityTypeConfiguration<InvoiceI
 
         builder.HasKey(x => x.Id);
 
-       builder.HasOne(x => x.Invoice)
+        builder.Property(x => x.UnitPrice)
+            .HasPrecision(18, 2);
+
+        builder.HasOne(x => x.Invoice)
             .WithMany(x => x.Items)
             .HasForeignKey(x => x.InvoiceId)
             .OnDelete(DeleteBehavior.Restrict);

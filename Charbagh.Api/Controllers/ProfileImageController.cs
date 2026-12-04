@@ -35,7 +35,7 @@ public sealed class ProfileImageController : ControllerBase
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxFileSize + 64 * 1024)]
     public async Task<IActionResult> Upload(
-        [FromForm] IFormFile file,
+         IFormFile file,
         CancellationToken cancellationToken)
     {
         if (!_currentUser.IsAuthenticated)

@@ -12,7 +12,10 @@ public sealed class ServicePriceConfiguration : IEntityTypeConfiguration<Service
 
         builder.HasKey(x => x.Id);
 
-       builder.HasOne(x => x.EducationService)
+        builder.Property(x => x.Price)
+            .HasPrecision(18, 2);
+
+        builder.HasOne(x => x.EducationService)
             .WithMany(x => x.ServicePrices)
             .HasForeignKey(x => x.EducationServiceId)
             .OnDelete(DeleteBehavior.Restrict);

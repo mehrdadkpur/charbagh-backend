@@ -40,7 +40,7 @@ public sealed class TeacherInstrumentConfiguration
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(x => x.Instrument)
-            .WithMany()
+            .WithMany(x => x.TeacherInstruments)
             .HasForeignKey(x => x.InstrumentId)
             .OnDelete(DeleteBehavior.Restrict);
 

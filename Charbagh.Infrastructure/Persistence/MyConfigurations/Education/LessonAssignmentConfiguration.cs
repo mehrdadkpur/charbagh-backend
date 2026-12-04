@@ -33,9 +33,8 @@ public sealed class LessonAssignmentConfiguration
             .HasForeignKey(x => x.InstrumentId)
             .OnDelete(DeleteBehavior.Restrict);
 
-
         builder.HasOne(x => x.Book)
-            .WithMany()
+            .WithMany(x => x.LessonAssignments)
             .HasForeignKey(x => x.BookId)
             .OnDelete(DeleteBehavior.Restrict);
 
