@@ -5,8 +5,6 @@ namespace Charbagh.Domain.Entities.Education
 {
     public class StudentInstrument : BaseEntity
     {
-        public Guid Id { get; set; }
-
         public Guid TeacherUserId { get; set; }
 
         public Guid InstrumentId { get; set; }
@@ -27,6 +25,4 @@ namespace Charbagh.Domain.Entities.Education
 
         public Book? DefaultBook { get; set; }
     }
-
-
 }
