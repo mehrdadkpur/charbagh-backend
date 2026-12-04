@@ -147,10 +147,13 @@ public sealed class ProfileImageController : ControllerBase
                 return null;
 
             surface.Canvas.Clear(SKColors.Transparent);
-            var sampling = new SKSamplingOptions(
-                new SKCubicResampler(1f / 3f, 1f / 3f));
 
-            surface.Canvas.DrawBitmap(bitmap, source, destination, sampling);
+            using var paint = new SKPaint
+            {
+                IsAntialias = true
+            };
+
+            surface.Canvas.DrawBitmap(bitmap, source, destination, paint);
 
             using var image = surface.Snapshot();
             using var encoded = image.Encode(SKEncodedImageFormat.Webp, 82);
@@ -161,7 +164,7 @@ public sealed class ProfileImageController : ControllerBase
             encoded.SaveTo(output);
             return output.ToArray();
         }
-        catch 
+        catch
         {
             return null;
         }
