@@ -38,6 +38,23 @@ namespace Charbagh.Infrastructure.Persistence.Repositories
             return await _context.UserBranches.AsNoTracking().Where(x => x.AssignedBy == assignerId).ToListAsync(cancellationToken);
         }
 
+        public async Task<IReadOnlyList<UserBranch>> GetActiveWithRolesByUserIdAsync(
+            Guid userId,
+            CancellationToken cancellationToken)
+        {
+            return await _context.UserBranches
+                .AsNoTracking()
+                .Include(userBranch => userBranch.Branch)
+                .Include(userBranch => userBranch.UserBranchRoles)
+                    .ThenInclude(userBranchRole => userBranchRole.Role)
+                .Where(userBranch =>
+                    userBranch.UserId == userId &&
+                    userBranch.IsActive &&
+                    userBranch.Branch.IsActive)
+                .OrderBy(userBranch => userBranch.Branch.Name)
+                .ToListAsync(cancellationToken);
+        }
+
         public async Task<IReadOnlyList<UserBranch>> GetByBranchIdAsync(Guid branchId, CancellationToken cancellationToken)
         {
             return await _context.UserBranches.AsNoTracking().Where(x => x.BranchId == branchId).ToListAsync(cancellationToken);
