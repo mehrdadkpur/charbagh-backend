@@ -67,6 +67,7 @@ public sealed class CurrentPermissionsService : ICurrentPermissionsService
             .Where(userBranchRole =>
                 userBranchRole.UserBranch.UserId == userId &&
                 userBranchRole.UserBranch.BranchId == branchId &&
+                userBranchRole.Id == _currentUser.ActiveRoleId &&
                 userBranchRole.UserBranch.IsActive &&
                 userBranchRole.UserBranch.Branch.IsActive &&
                 userBranchRole.IsActive &&
