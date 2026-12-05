@@ -166,22 +166,25 @@ builder.Services
 
                 var branchIdValue = context.Principal?
                     .FindFirst("branch_id")?.Value;
+                var activeRoleIdValue = context.Principal?
+                    .FindFirst("active_role_id")?.Value;
 
-                if (!Guid.TryParse(branchIdValue, out var branchId))
+                if (!Guid.TryParse(branchIdValue, out var branchId) ||
+                    !Guid.TryParse(activeRoleIdValue, out var activeRoleId))
                 {
-                    context.Fail("Invalid branch in authentication token.");
+                    context.Fail("The authentication token has no valid active branch and role.");
                     return;
                 }
 
                 var permissionChecker = context.HttpContext.RequestServices
                     .GetRequiredService<IPermissionChecker>();
 
-                var hasActiveRole = await permissionChecker.HasAnyActiveRoleAsync(
-                    userId, branchId, cancellationToken);
+                var hasActiveRole = await permissionChecker.HasActiveRoleAsync(
+                    userId, branchId, activeRoleId, cancellationToken);
 
                 if (!hasActiveRole)
                 {
-                    context.Fail("No active role is assigned to this user in the selected branch.");
+                    context.Fail("The selected role is no longer active for this user and branch.");
                 }
             }
         };
