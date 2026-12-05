@@ -1,4 +1,5 @@
-﻿using Charbagh.Application.Abstractions.Security;
+using System.Security.Claims;
+using Charbagh.Application.Abstractions.Security;
 using Microsoft.AspNetCore.Http;
 
 namespace Charbagh.Infrastructure.Security;
@@ -18,11 +19,8 @@ public sealed class CurrentBranch : ICurrentBranch
     {
         get
         {
-            var value = _httpContextAccessor
-                .HttpContext?
-                .Request
-                .Headers[BranchHeaderName]
-                .FirstOrDefault();
+            var value = _httpContextAccessor.HttpContext?.User
+                .FindFirst("branch_id")?.Value;
 
             return Guid.TryParse(value, out var branchId)
                 ? branchId
@@ -30,5 +28,16 @@ public sealed class CurrentBranch : ICurrentBranch
         }
     }
 
-    public bool HasBranch => BranchId != Guid.Empty;
+    public bool HasBranch
+    {
+        get
+        {
+            var headerValue = _httpContextAccessor.HttpContext?
+                .Request.Headers[BranchHeaderName].FirstOrDefault();
+
+            return BranchId != Guid.Empty &&
+                Guid.TryParse(headerValue, out var headerBranchId) &&
+                headerBranchId == BranchId;
+        }
+    }
 }
