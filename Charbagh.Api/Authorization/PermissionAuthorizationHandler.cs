@@ -38,6 +38,7 @@ public sealed class PermissionAuthorizationHandler
             await _permissionChecker.HasPermissionAsync(
                 _currentUser.UserId,
                 _currentBranch.BranchId,
+                _currentUser.ActiveRoleId,
                 requirement.Module,
                 requirement.Action,
                 CancellationToken.None);
