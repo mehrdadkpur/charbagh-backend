@@ -110,7 +110,7 @@ public sealed class AuthenticationController : ControllerBase
                     BranchName = branch.Branch.Name,
                     UserBranchRoleId = assignment.Id,
                     RoleId = assignment.RoleId,
-                    RoleName = assignment.Role.Name,
+                    RoleName = assignment.Role.DisplayName,
                     IsDefaultBranch = branch.IsDefault
                 }))
             .OrderBy(context => context.BranchName)
