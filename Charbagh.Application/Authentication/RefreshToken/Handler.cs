@@ -68,25 +68,44 @@ public sealed class RefreshTokenHandler
             throw new UnauthorizedAccessException(
                 "User associated with refresh token is not active.");
 
-        var userBranch = await _userBranchRepository.GetDefaultByUserIdAsync(
+        var availableBranches = await _userBranchRepository.GetActiveWithRolesByUserIdAsync(
             user.Id, cancellationToken);
 
-        if (userBranch is null)
-            throw new UnauthorizedAccessException(
-                "No active default branch is assigned to this user.");
+        var selectedBranch = availableBranches.FirstOrDefault(branch =>
+            request.BranchId.HasValue &&
+            request.UserBranchRoleId.HasValue &&
+            branch.BranchId == request.BranchId.Value &&
+            branch.UserBranchRoles.Any(assignment =>
+                assignment.Id == request.UserBranchRoleId.Value &&
+                assignment.IsActive &&
+                assignment.Role.IsActive));
 
-        var branchId = userBranch.BranchId;
-        var hasActiveRole = await _permissionChecker.HasAnyActiveRoleAsync(
-            user.Id, branchId, cancellationToken);
+        selectedBranch ??= availableBranches.FirstOrDefault(branch => branch.IsDefault);
 
-        if (!hasActiveRole)
+        var selectedAssignment = selectedBranch?.UserBranchRoles
+            .Where(assignment => assignment.IsActive && assignment.Role.IsActive)
+            .OrderBy(assignment => assignment.AssignedAt)
+            .FirstOrDefault();
+
+        if (selectedBranch is null || selectedAssignment is null)
             throw new UnauthorizedAccessException(
-                "No active role is assigned to this user in the selected branch.");
+                "No active branch and role are assigned to this user.");
+
+        var branchId = selectedBranch.BranchId;
+        var activeRoleId = selectedAssignment.Id;
+
+        if (!await _permissionChecker.HasActiveRoleAsync(
+            user.Id, branchId, activeRoleId, cancellationToken))
+        {
+            throw new UnauthorizedAccessException(
+                "The selected role is no longer active.");
+        }
 
         var newAccessToken =
             _jwtTokenGenerator.GenerateToken(
                 user.Id,
                 branchId,
+                activeRoleId,
                 user.Mobile,
                 user.FullName,
                 user.SecurityStamp);
