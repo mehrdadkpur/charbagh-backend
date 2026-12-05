@@ -71,26 +71,65 @@ public sealed class LoginHandler : IRequestHandler<LoginCommand, LoginResponse>
             throw new UnauthorizedAccessException(InvalidCredentials);
         }
 
-        var userBranch = await _userBranchRepository.GetDefaultByUserIdAsync(user.Id, cancellationToken);
-        if (userBranch is null)
+        var availableBranches = await _userBranchRepository.GetActiveWithRolesByUserIdAsync(
+            user.Id, cancellationToken);
+
+        var selectedBranch = availableBranches.FirstOrDefault(branch =>
+            request.PreferredBranchId.HasValue &&
+            request.PreferredUserBranchRoleId.HasValue &&
+            branch.BranchId == request.PreferredBranchId.Value &&
+            branch.UserBranchRoles.Any(assignment =>
+                assignment.Id == request.PreferredUserBranchRoleId.Value &&
+                assignment.IsActive &&
+                assignment.Role.IsActive));
+
+        if (selectedBranch is null)
         {
-            const string reason = "No active default branch is assigned to this user.";
+            selectedBranch = availableBranches.FirstOrDefault(branch => branch.IsDefault);
+        }
+
+        if (selectedBranch is null)
+        {
+            const string reason = "No active branch is assigned as the user's default branch.";
             await RecordFailedAttemptAsync(user.Id, request, reason, cancellationToken);
             throw new UnauthorizedAccessException(InvalidCredentials);
         }
 
-        var branchId = userBranch.BranchId;
-        var hasActiveRole = await _permissionChecker.HasAnyActiveRoleAsync(
-            user.Id, branchId, cancellationToken);
+        var selectedAssignment = selectedBranch.UserBranchRoles
+            .Where(assignment => assignment.IsActive && assignment.Role.IsActive)
+            .OrderBy(assignment => assignment.AssignedAt)
+            .FirstOrDefault();
+
+        if (request.PreferredUserBranchRoleId.HasValue &&
+            request.PreferredBranchId == selectedBranch.BranchId)
+        {
+            selectedAssignment = selectedBranch.UserBranchRoles.FirstOrDefault(assignment =>
+                assignment.Id == request.PreferredUserBranchRoleId.Value &&
+                assignment.IsActive &&
+                assignment.Role.IsActive);
+        }
+
+        if (selectedAssignment is null)
+        {
+            const string reason = "The user has no active role in the selected branch.";
+            await RecordFailedAttemptAsync(user.Id, request, reason, cancellationToken);
+            throw new UnauthorizedAccessException(InvalidCredentials);
+        }
+
+        var branchId = selectedBranch.BranchId;
+        var activeRoleId = selectedAssignment.Id;
+        var hasActiveRole = await _permissionChecker.HasActiveRoleAsync(
+            user.Id, branchId, activeRoleId, cancellationToken);
 
         if (!hasActiveRole)
         {
-            const string reason = "The user has no active role in the default branch.";
+            const string reason = "The selected role is no longer active.";
             await RecordFailedAttemptAsync(user.Id, request, reason, cancellationToken);
             throw new UnauthorizedAccessException(InvalidCredentials);
         }
+
         var accessToken = _jwtTokenGenerator.GenerateToken(
-            user.Id, branchId, user.Mobile, user.FullName, user.SecurityStamp);
+            user.Id, branchId, activeRoleId, user.Mobile, user.FullName, user.SecurityStamp);
 
         var loginHistory = LoginHistory.Create(
             user.Id, request.Mobile, isSuccessful: true,
@@ -105,7 +144,7 @@ public sealed class LoginHandler : IRequestHandler<LoginCommand, LoginResponse>
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return new LoginResponse(
-            user.Id, branchId, user.FirstName, user.LastName, user.Mobile,
+            user.Id, branchId, activeRoleId, user.FirstName, user.LastName, user.Mobile,
             user.FullName, accessToken, refreshTokenValue);
     }
 
