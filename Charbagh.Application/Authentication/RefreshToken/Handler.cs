@@ -87,6 +87,14 @@ public sealed class RefreshTokenHandler
             .OrderBy(assignment => assignment.AssignedAt)
             .FirstOrDefault();
 
+        if (request.UserBranchRoleId.HasValue)
+        {
+            selectedAssignment = selectedBranch?.UserBranchRoles.FirstOrDefault(assignment =>
+                assignment.Id == request.UserBranchRoleId.Value &&
+                assignment.IsActive &&
+                assignment.Role.IsActive);
+        }
+
         if (selectedBranch is null || selectedAssignment is null)
             throw new UnauthorizedAccessException(
                 "No active branch and role are assigned to this user.");
