@@ -18,6 +18,7 @@ public sealed class JwtTokenGenerator : IJwtTokenGenerator
     public string GenerateToken(
         Guid userId,
         Guid branchId,
+        Guid activeRoleId,
         string mobile,
         string fullName,
         string securityStamp)
@@ -28,7 +29,8 @@ public sealed class JwtTokenGenerator : IJwtTokenGenerator
             new(ClaimTypes.Name, fullName),
             new(ClaimTypes.MobilePhone, mobile),
             new("security_stamp", securityStamp),
-            new("branch_id", branchId.ToString())
+            new("branch_id", branchId.ToString()),
+            new("active_role_id", activeRoleId.ToString())
         };
 
         var key = new SymmetricSecurityKey(
