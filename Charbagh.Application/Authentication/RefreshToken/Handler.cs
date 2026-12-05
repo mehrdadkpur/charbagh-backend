@@ -87,7 +87,9 @@ public sealed class RefreshTokenHandler
             .OrderBy(assignment => assignment.AssignedAt)
             .FirstOrDefault();
 
-        if (request.UserBranchRoleId.HasValue)
+        if (request.UserBranchRoleId.HasValue &&
+            request.BranchId.HasValue &&
+            request.BranchId.Value == selectedBranch?.BranchId)
         {
             selectedAssignment = selectedBranch?.UserBranchRoles.FirstOrDefault(assignment =>
                 assignment.Id == request.UserBranchRoleId.Value &&
