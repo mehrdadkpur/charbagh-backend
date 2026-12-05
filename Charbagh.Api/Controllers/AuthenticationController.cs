@@ -144,7 +144,7 @@ public sealed class AuthenticationController : ControllerBase
             return Forbid();
 
         var user = await _userRepository.GetByIdAsync(_currentUser.UserId, cancellationToken);
-        if (user is null || user.Status != Charbagh.Domain.Enums.UserStatus.Active)
+        if (user is null || user.Status != UserStatus.Active)
             return Unauthorized();
 
         var accessToken = _jwtTokenGenerator.GenerateToken(
