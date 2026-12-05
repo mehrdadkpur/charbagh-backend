@@ -34,6 +34,15 @@ public sealed class CurrentUser : ICurrentUser
         }
     }
 
+    public Guid ActiveRoleId
+    {
+        get
+        {
+            var value = _httpContextAccessor.HttpContext?.User.FindFirst("active_role_id")?.Value;
+            return Guid.TryParse(value, out var roleId) ? roleId : Guid.Empty;
+        }
+    }
+
     public string? Mobile =>
         _httpContextAccessor.HttpContext?
             .User
