@@ -6,4 +6,6 @@ public sealed record LoginCommand(
     string Mobile,
     string Password,
     string? IpAddress = null,
-    string? UserAgent = null) : IRequest<LoginResponse>;
+    string? UserAgent = null,
+    Guid? PreferredBranchId = null,
+    Guid? PreferredUserBranchRoleId = null) : IRequest<LoginResponse>;
