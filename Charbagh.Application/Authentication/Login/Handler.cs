@@ -83,10 +83,12 @@ public sealed class LoginHandler : IRequestHandler<LoginCommand, LoginResponse>
                 assignment.IsActive &&
                 assignment.Role.IsActive));
 
-        if (selectedBranch is null)
-        {
-            selectedBranch = availableBranches.FirstOrDefault(branch => branch.IsDefault);
-        }
+        selectedBranch ??= availableBranches.FirstOrDefault(branch =>
+            branch.IsDefault &&
+            branch.UserBranchRoles.Any(assignment => assignment.IsActive && assignment.Role.IsActive));
+
+        selectedBranch ??= availableBranches.FirstOrDefault(branch =>
+            branch.UserBranchRoles.Any(assignment => assignment.IsActive && assignment.Role.IsActive));
 
         if (selectedBranch is null)
         {
