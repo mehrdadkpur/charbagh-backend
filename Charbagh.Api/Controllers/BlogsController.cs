@@ -2,6 +2,8 @@ using Charbagh.Api.Authorization;
 using Charbagh.Application.Blogs.Create;
 using Charbagh.Application.Blogs.GetAll;
 using Charbagh.Application.Blogs.GetById;
+using Charbagh.Application.Blogs.GetByUserId;
+using Charbagh.Application.Abstractions.Security;
 using Charbagh.Application.Blogs.SetArchive;
 using Charbagh.Application.Blogs.SetPublish;
 using Charbagh.Application.Blogs.SetRestore;
@@ -19,10 +21,12 @@ namespace Charbagh.Api.Controllers;
 public sealed class BlogsController : ControllerBase
 {
     private readonly ISender _sender;
+    private readonly ICurrentUser _currentUser;
 
-    public BlogsController(ISender sender)
+    public BlogsController(ISender sender, ICurrentUser currentUser)
     {
         _sender = sender;
+        _currentUser = currentUser;
     }
 
     [HttpPost]
@@ -48,6 +52,20 @@ public sealed class BlogsController : ControllerBase
         var result = await _sender.Send(new GetBlogByIdQuery(id), cancellationToken);
         if (result.Status != BlogStatus.Published)
             return NotFound();
+
+        return Ok(result);
+    }
+
+    [HttpGet("mine")]
+    [Authorize]
+    public async Task<IActionResult> GetMine(CancellationToken cancellationToken)
+    {
+        if (!_currentUser.IsAuthenticated)
+            return Unauthorized();
+
+        var result = await _sender.Send(
+            new GetBlogsByUserIdQuery(_currentUser.UserId),
+            cancellationToken);
 
         return Ok(result);
     }
