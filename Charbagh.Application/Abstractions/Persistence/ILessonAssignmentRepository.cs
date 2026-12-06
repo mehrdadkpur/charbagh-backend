@@ -10,6 +10,10 @@ namespace Charbagh.Application.Abstractions.Persistence
 
         Task<LessonAssignment?> GetByStudentIdAsync(Guid StudentId, CancellationToken cancellationToken);
 
+        Task<IReadOnlyList<LessonAssignment>> GetAllByStudentIdAsync(Guid studentId, CancellationToken cancellationToken);
+
+        Task<IReadOnlyList<LessonAssignment>> GetByTeacherIdAsync(Guid teacherId, CancellationToken cancellationToken);
+
         Task<IReadOnlyList< LessonAssignment>> GetAllAsync ( CancellationToken cancellationToken);
 
         Task<bool> ExistsActiveAssignmentAsync( Guid studentId, Guid instrumentId, Guid? excludeLessonAssignmentId, CancellationToken cancellationToken);    
