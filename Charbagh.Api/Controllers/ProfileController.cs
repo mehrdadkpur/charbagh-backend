@@ -3,7 +3,7 @@ using Charbagh.Application.Profile.GetMyProfile;
 using Charbagh.Application.Profile.UpdateMyProfile;
 using Charbagh.Application.Abstractions.Persistence;
 using Charbagh.Application.Abstractions.Security;
-using Charbagh.Application.LessonAssignments.GetAll;
+using Charbagh.Application.LessonAssignments.Common;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -17,15 +17,18 @@ public sealed class ProfileController : ControllerBase
 {
     private readonly ISender _sender;
     private readonly IUserRepository _users;
+    private readonly ILessonAssignmentRepository _lessonAssignments;
     private readonly ICurrentUser _currentUser;
 
     public ProfileController(
         ISender sender,
         IUserRepository users,
+        ILessonAssignmentRepository lessonAssignments,
         ICurrentUser currentUser)
     {
         _sender = sender;
         _users = users;
+        _lessonAssignments = lessonAssignments;
         _currentUser = currentUser;
     }
 
@@ -46,20 +49,29 @@ public sealed class ProfileController : ControllerBase
         if (user is null)
             return NotFound();
 
-        var assignments = await _sender.Send(
-            new GetAllLessonAssignmentsQuery(),
-            cancellationToken);
-
+        var result = new List<LessonAssignmentDto>();
         var studentId = user.Student?.Id;
         var teacherId = user.Teacher?.Id;
 
-        var result = assignments
-            .Where(assignment =>
-                (studentId.HasValue && assignment.StudentId == studentId.Value) ||
-                (teacherId.HasValue && assignment.TeacherId == teacherId.Value))
-            .ToList();
+        if (studentId.HasValue)
+        {
+            var studentAssignments = await _lessonAssignments.GetAllByStudentIdAsync(
+                studentId.Value,
+                cancellationToken);
+            result.AddRange(studentAssignments.Select(assignment => assignment.ToDto()));
+        }
 
-        return Ok(result);
+        if (teacherId.HasValue)
+        {
+            var teacherAssignments = await _lessonAssignments.GetByTeacherIdAsync(
+                teacherId.Value,
+                cancellationToken);
+            result.AddRange(teacherAssignments.Select(assignment => assignment.ToDto()));
+        }
+
+        return Ok(result
+            .DistinctBy(assignment => assignment.Id)
+            .OrderByDescending(assignment => assignment.StartDate));
     }
 
     [HttpPost("change-password")]
