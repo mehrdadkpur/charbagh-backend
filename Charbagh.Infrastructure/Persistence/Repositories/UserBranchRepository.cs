@@ -79,7 +79,7 @@ namespace Charbagh.Infrastructure.Persistence.Repositories
         public async Task<UserBranch?> GetDefaultByUserIdAsync(Guid userId, CancellationToken cancellationToken)
         {
             return await _context.UserBranches.FirstOrDefaultAsync(
-                x => x.UserId == userId && x.IsDefault && x.IsActive,
+                x => x.UserId == userId && x.IsDefault,
                 cancellationToken);
         }
     }
