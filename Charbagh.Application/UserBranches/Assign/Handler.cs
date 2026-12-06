@@ -49,20 +49,24 @@ namespace Charbagh.Application.UserBranches.Assign
                 throw new DuplicateUserBranchException(request.UserId, request.BranchId);
             }
 
+            var currentDefault =
+                await _userBranchRepository.GetDefaultByUserIdAsync(
+                    request.UserId,
+                    cancellationToken);
+
             if (request.IsDefault)
             {
-                var currentDefault =
-                    await _userBranchRepository.GetDefaultAsync(
-                        request.UserId,
-                        request.BranchId,
-                        cancellationToken);
-
                 currentDefault?.RemoveFromDefault();
             }
 
-            var userBranch = UserBranch.Create(request.UserId, request.BranchId , request.AssignedBy);
+            var userBranch = UserBranch.Create(request.UserId, request.BranchId, request.AssignedBy);
 
-            await _userBranchRepository.AddAsync(userBranch , cancellationToken);
+            if (request.IsDefault || currentDefault is null)
+            {
+                userBranch.SetAsDefault();
+            }
+
+            await _userBranchRepository.AddAsync(userBranch, cancellationToken);
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
