@@ -103,10 +103,15 @@ public sealed class LoginHandler : IRequestHandler<LoginCommand, LoginResponse>
         if (request.PreferredUserBranchRoleId.HasValue &&
             request.PreferredBranchId == selectedBranch.BranchId)
         {
-            selectedAssignment = selectedBranch.UserBranchRoles.FirstOrDefault(assignment =>
+            var preferredAssignment = selectedBranch.UserBranchRoles.FirstOrDefault(assignment =>
                 assignment.Id == request.PreferredUserBranchRoleId.Value &&
                 assignment.IsActive &&
                 assignment.Role.IsActive);
+
+            if (preferredAssignment is not null)
+            {
+                selectedAssignment = preferredAssignment;
+            }
         }
 
         if (selectedAssignment is null)
