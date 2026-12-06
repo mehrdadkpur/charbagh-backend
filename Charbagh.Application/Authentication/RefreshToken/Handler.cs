@@ -80,7 +80,12 @@ public sealed class RefreshTokenHandler
                 assignment.IsActive &&
                 assignment.Role.IsActive));
 
-        selectedBranch ??= availableBranches.FirstOrDefault(branch => branch.IsDefault);
+        selectedBranch ??= availableBranches.FirstOrDefault(branch =>
+            branch.IsDefault &&
+            branch.UserBranchRoles.Any(assignment => assignment.IsActive && assignment.Role.IsActive));
+
+        selectedBranch ??= availableBranches.FirstOrDefault(branch =>
+            branch.UserBranchRoles.Any(assignment => assignment.IsActive && assignment.Role.IsActive));
 
         var selectedAssignment = selectedBranch?.UserBranchRoles
             .Where(assignment => assignment.IsActive && assignment.Role.IsActive)
