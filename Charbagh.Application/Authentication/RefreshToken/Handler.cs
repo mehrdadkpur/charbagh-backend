@@ -91,10 +91,15 @@ public sealed class RefreshTokenHandler
             request.BranchId.HasValue &&
             request.BranchId.Value == selectedBranch?.BranchId)
         {
-            selectedAssignment = selectedBranch?.UserBranchRoles.FirstOrDefault(assignment =>
+            var preferredAssignment = selectedBranch?.UserBranchRoles.FirstOrDefault(assignment =>
                 assignment.Id == request.UserBranchRoleId.Value &&
                 assignment.IsActive &&
                 assignment.Role.IsActive);
+
+            if (preferredAssignment is not null)
+            {
+                selectedAssignment = preferredAssignment;
+            }
         }
 
         if (selectedBranch is null || selectedAssignment is null)
