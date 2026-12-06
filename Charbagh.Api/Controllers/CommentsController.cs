@@ -11,6 +11,7 @@ using Charbagh.Application.Comments.Update;
 using Charbagh.Domain.Enums;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Charbagh.Api.Controllers;
 
@@ -39,6 +40,14 @@ public sealed class CommentsController : ControllerBase
     {
         var result = await _sender.Send(new GetCommentByIdQuery(id), cancellationToken);
         return Ok(result);
+    }
+
+    [HttpGet("approved")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetApproved(CancellationToken cancellationToken)
+    {
+        var comments = await _sender.Send(new GetAllCommentsQuery(), cancellationToken);
+        return Ok(comments.Where(comment => comment.Status == CommentStatus.Approved));
     }
 
     [HttpGet]
