@@ -35,9 +35,14 @@ namespace Charbagh.Infrastructure.Persistence.Repositories
                 .FirstOrDefaultAsync(x => x.Id == Id, cancellationToken);
         }
 
-        public async Task<IReadOnlyList< Blog>> GetByUserIdAsync(Guid UserId, CancellationToken cancellationToken)
+        public async Task<IReadOnlyList<Blog>> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken)
         {
-            return await _context.Blogs.AsNoTracking().OrderByDescending(x => x.UserId).ToListAsync(cancellationToken);
+            return await _context.Blogs
+                .AsNoTracking()
+                .Include(blog => blog.Author)
+                .Where(blog => blog.UserId == userId)
+                .OrderByDescending(blog => blog.CreatedAt)
+                .ToListAsync(cancellationToken);
         }
 
         public async Task<int> CountAsync(CancellationToken cancellationToken)
