@@ -18,17 +18,23 @@ public sealed class ProfileController : ControllerBase
     private readonly ISender _sender;
     private readonly IUserRepository _users;
     private readonly ILessonAssignmentRepository _lessonAssignments;
+    private readonly ITeachingPlanRepository _teachingPlans;
+    private readonly ILessonSessionRepository _lessonSessions;
     private readonly ICurrentUser _currentUser;
 
     public ProfileController(
         ISender sender,
         IUserRepository users,
         ILessonAssignmentRepository lessonAssignments,
+        ITeachingPlanRepository teachingPlans,
+        ILessonSessionRepository lessonSessions,
         ICurrentUser currentUser)
     {
         _sender = sender;
         _users = users;
         _lessonAssignments = lessonAssignments;
+        _teachingPlans = teachingPlans;
+        _lessonSessions = lessonSessions;
         _currentUser = currentUser;
     }
 
@@ -72,6 +78,63 @@ public sealed class ProfileController : ControllerBase
         return Ok(result
             .DistinctBy(assignment => assignment.Id)
             .OrderByDescending(assignment => assignment.StartDate));
+    }
+
+    [HttpGet("learning/{assignmentId:guid}")]
+    public async Task<IActionResult> GetMyLearningDetails(
+        Guid assignmentId,
+        CancellationToken cancellationToken)
+    {
+        if (!_currentUser.IsAuthenticated || _currentUser.UserId == Guid.Empty)
+            return Unauthorized();
+
+        var user = await _users.GetDetailsByIdAsync(_currentUser.UserId, cancellationToken);
+        if (user is null)
+            return NotFound();
+
+        var assignment = await _lessonAssignments.GetByIdAsync(assignmentId, cancellationToken);
+        if (assignment is null)
+            return NotFound();
+
+        var isOwnAssignment =
+            (user.Student is not null && assignment.StudentId == user.Student.Id) ||
+            (user.Teacher is not null && assignment.TeacherId == user.Teacher.Id);
+
+        if (!isOwnAssignment)
+            return NotFound();
+
+        var plans = await _teachingPlans.GetByLessonAssignmentIdAsync(assignmentId, cancellationToken);
+        var sessions = await _lessonSessions.GetByLessonAssignmentIdAsync(assignmentId, cancellationToken);
+
+        return Ok(new
+        {
+            assignment = assignment.ToDto(),
+            plans = plans.Select(plan => new
+            {
+                plan.Id,
+                plan.LessonAssignmentId,
+                plan.BookId,
+                plan.StartBookItemId,
+                plan.TargetBookItemId,
+                plan.StartDate,
+                plan.EndDate,
+                plan.Status,
+                plan.DisplayOrder,
+                plan.Objective,
+                plan.Notes
+            }),
+            sessions = sessions.Select(session => new
+            {
+                session.Id,
+                session.LessonAssignmentId,
+                session.SessionDate,
+                session.StartTime,
+                session.EndTime,
+                session.DurationMinutes,
+                session.Status,
+                session.TeacherNote
+            })
+        });
     }
 
     [HttpPost("change-password")]
