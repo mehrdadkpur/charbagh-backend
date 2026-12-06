@@ -37,5 +37,23 @@ namespace Charbagh.Infrastructure.Persistence.Repositories
         {
             return await _context.LessonAssignments.FirstOrDefaultAsync(x => x.StudentId == StudentId, cancellationToken);
         }
+
+        public async Task<IReadOnlyList<LessonAssignment>> GetAllByStudentIdAsync(Guid studentId, CancellationToken cancellationToken)
+        {
+            return await _context.LessonAssignments
+                .AsNoTracking()
+                .Where(assignment => assignment.StudentId == studentId)
+                .OrderByDescending(assignment => assignment.StartDate)
+                .ToListAsync(cancellationToken);
+        }
+
+        public async Task<IReadOnlyList<LessonAssignment>> GetByTeacherIdAsync(Guid teacherId, CancellationToken cancellationToken)
+        {
+            return await _context.LessonAssignments
+                .AsNoTracking()
+                .Where(assignment => assignment.TeacherId == teacherId)
+                .OrderByDescending(assignment => assignment.StartDate)
+                .ToListAsync(cancellationToken);
+        }
     }
 }
