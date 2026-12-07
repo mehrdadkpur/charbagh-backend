@@ -74,6 +74,8 @@ namespace Charbagh.Infrastructure.Persistence.Repositories
         {
             return await _context.UserBranches
                 .Include(x => x.UserBranchRoles)
+                .Include(x => x.User)
+                .Include(x => x.Branch)
                 .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         }
 
