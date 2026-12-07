@@ -1,16 +1,20 @@
-﻿using Charbagh.Application.UserBranches.Activate;
+using Charbagh.Api.Authorization;
+using Charbagh.Application.UserBranches.Activate;
 using Charbagh.Application.UserBranches.Assign;
 using Charbagh.Application.UserBranches.GetAll;
+using Charbagh.Application.UserBranches.GetByBranchId;
 using Charbagh.Application.UserBranches.GetById;
 using Charbagh.Application.UserBranches.GetByUserId;
 using Charbagh.Application.UserBranches.RemoveUserFromBranch;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Charbagh.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize]
 public class UserBranchesController : ControllerBase
 {
     private readonly ISender _sender;
@@ -20,52 +24,73 @@ public class UserBranchesController : ControllerBase
         _sender = sender;
     }
 
-    [HttpPost]
-    public async Task<IActionResult> Assign(AssignUserToBranchCommand command,CancellationToken cancellationToken)
+    [HttpPost("branch/{branchId:guid}")]
+    [HasPermission("UserBranches", PermissionAction.Create)]
+    public async Task<IActionResult> Assign(
+        Guid branchId,
+        [FromBody] AssignUserToBranchRequest request,
+        CancellationToken cancellationToken)
     {
-        var result = await _sender.Send(command, cancellationToken);
+        var command = new AssignUserToBranchCommand(
+            request.UserId,
+            branchId,
+            request.IsDefault);
 
-        return CreatedAtAction(
-            nameof(Assign),
-            new { id = result.Id },
-            result);
+        var result = await _sender.Send(command, cancellationToken);
+        return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
+    }
+
+    [HttpGet("branch/{branchId:guid}")]
+    [HasPermission("UserBranches", PermissionAction.View)]
+    public async Task<IActionResult> GetByBranchId(Guid branchId, CancellationToken cancellationToken)
+    {
+        var result = await _sender.Send(
+            new GetUserBranchesByBranchIdQuery(branchId),
+            cancellationToken);
+        return Ok(result);
     }
 
     [HttpGet("{id:guid}")]
-    public async Task<IActionResult> GetById( Guid id, CancellationToken cancellationToken)
+    [HasPermission("UserBranches", PermissionAction.View)]
+    public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
     {
-        var result = await _sender.Send(new GetUserBranchByIdQuery(id),cancellationToken);
+        var result = await _sender.Send(new GetUserBranchByIdQuery(id), cancellationToken);
         return Ok(result);
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAll( CancellationToken cancellationToken)
+    [HasPermission("UserBranches", PermissionAction.View)]
+    public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
     {
         var result = await _sender.Send(new GetAllUserBranchesQuery(), cancellationToken);
         return Ok(result);
     }
 
     [HttpGet("user/{userId:guid}")]
-    public async Task<IActionResult> GetByUserId(Guid userId,CancellationToken cancellationToken)
+    [HasPermission("UserBranches", PermissionAction.View)]
+    public async Task<IActionResult> GetByUserId(Guid userId, CancellationToken cancellationToken)
     {
-        var result = await _sender.Send(new GetUserBranchesByUserIdQuery(userId),cancellationToken);
-
+        var result = await _sender.Send(
+            new GetUserBranchesByUserIdQuery(userId),
+            cancellationToken);
         return Ok(result);
     }
 
     [HttpPatch("{id:guid}/activate")]
-    public async Task<IActionResult> Activate( Guid id, CancellationToken cancellationToken)
+    [HasPermission("UserBranches", PermissionAction.Update)]
+    public async Task<IActionResult> Activate(Guid id, CancellationToken cancellationToken)
     {
-        var result = await _sender.Send( new ActivateUserBranchCommand(id), cancellationToken);
-
+        var result = await _sender.Send(new ActivateUserBranchCommand(id), cancellationToken);
         return Ok(result);
     }
 
     [HttpPatch("{id:guid}/remove")]
-    public async Task<IActionResult> RemoveuserFromBranch(Guid id, CancellationToken cancellationToken)
+    [HasPermission("UserBranches", PermissionAction.Delete)]
+    public async Task<IActionResult> RemoveUserFromBranch(Guid id, CancellationToken cancellationToken)
     {
         var result = await _sender.Send(new RemoveUserFromBranchCommand(id), cancellationToken);
-
-        return NoContent();
+        return Ok(result);
     }
 }
+
+public sealed record AssignUserToBranchRequest(Guid UserId, bool IsDefault = false);
