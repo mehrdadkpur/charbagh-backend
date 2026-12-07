@@ -55,6 +55,7 @@ public sealed class RoleManagementRepository : IRoleManagementRepository
             .Where(x =>
                 x.BranchId == branchId &&
                 x.IsActive &&
+                x.User.Status == UserStatus.Active &&
                 !_context.UserBranchRoles.Any(assignment =>
                     assignment.UserBranchId == x.Id &&
                     assignment.RoleId == roleId &&
