@@ -155,6 +155,7 @@ public class User : BaseEntity
             profileImageUrl 
             );
 
+        user.Id = Guid.NewGuid();
         user.MarkAsCreated(); 
         return user; 
     }
