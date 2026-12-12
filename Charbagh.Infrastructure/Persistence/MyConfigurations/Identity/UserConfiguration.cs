@@ -10,6 +10,9 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
     {
         builder.HasIndex(x => x.NationalIdentificationNumber)
             .IsUnique();
+
+        builder.HasIndex(x => x.Mobile)
+            .IsUnique();
            
         builder.Property(x => x.SecurityStamp)
             .IsRequired()
