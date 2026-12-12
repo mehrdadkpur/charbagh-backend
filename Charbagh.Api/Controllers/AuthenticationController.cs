@@ -148,7 +148,6 @@ public sealed class AuthenticationController : ControllerBase
             _context.UserBranches.Add(userBranch);
             _context.UserBranchRoles.Add(userBranchRole);
             await _context.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
 
             var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
             var userAgent = Request.Headers["User-Agent"].ToString();
@@ -159,6 +158,7 @@ public sealed class AuthenticationController : ControllerBase
                 new LoginCommand(mobile, request.Password, ipAddress, userAgent),
                 cancellationToken);
 
+            await transaction.CommitAsync(cancellationToken);
             return Ok(login);
         }
         catch (DbUpdateException)
