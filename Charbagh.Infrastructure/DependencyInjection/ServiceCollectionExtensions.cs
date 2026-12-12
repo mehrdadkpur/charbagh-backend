@@ -10,6 +10,8 @@ using Charbagh.Infrastructure.Persistence.Repositories.Identity;
 using Charbagh.Infrastructure.Security;
 using Charbagh.Infrastructure.Services;
 using Charbagh.Infrastructure.Setup;
+using Charbagh.Infrastructure.Sms;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,6 +22,9 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddInfrastructure( this IServiceCollection services, IConfiguration configuration)
     {
+        services.AddMemoryCache();
+        services.AddScoped<IRegistrationOtpService, RegistrationOtpService>();
+
         services.AddDbContext<CharbaghDbContext>(options =>
         {
             options.UseSqlServer(
@@ -30,6 +35,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<PermissionSeeder>();
         services.AddScoped<RoleSeeder>();
         services.AddScoped<RolePermissionSeeder>();
+        services.AddScoped<StudentRoleSeeder>();
         services.AddScoped<InitialAdminBootstrapper>();
         services.AddScoped<IBranchRepository, BranchRepository>();
         services.AddScoped<IInstrumentRepository, InstrumentRepository>();
