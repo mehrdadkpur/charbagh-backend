@@ -55,7 +55,7 @@ public sealed class AuthenticationController : ControllerBase
         var sendResult = await _otpService.SendAsync(mobile, cancellationToken);
         if (sendResult == OtpSendResult.CooldownActive)
             return StatusCode(StatusCodes.Status429TooManyRequests,
-                new { message = "برای ارسال مجدد کد، لطفاً ۶۰ ثانیه صبر کنید.", retryAfterSeconds = 60 });
+                new { code = "OTP_COOLDOWN", message = "برای ارسال مجدد کد، لطفاً ۶۰ ثانیه صبر کنید.", retryAfterSeconds = 60 });
 
         if (sendResult == OtpSendResult.SmsUnavailable)
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
