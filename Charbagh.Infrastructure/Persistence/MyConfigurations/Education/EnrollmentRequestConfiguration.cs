@@ -14,7 +14,7 @@ public sealed class EnrollmentRequestConfiguration : IEntityTypeConfiguration<En
         builder.Property(x => x.PreferredSchedule).HasMaxLength(300);
         builder.Property(x => x.Notes).HasMaxLength(1000);
         builder.Property(x => x.ReviewNotes).HasMaxLength(1000);
-        builder.HasIndex(x => new { x.StudentId, x.InstrumentId, x.Status });
+        builder.HasIndex(x => new { x.StudentId, x.InstrumentId })\n            .IsUnique()\n            .HasFilter("[Status] IN (1, 2, 3)");
 
         builder.HasOne(x => x.Student).WithMany()
             .HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
