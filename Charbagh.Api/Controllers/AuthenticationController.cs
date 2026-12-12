@@ -92,7 +92,9 @@ public sealed class AuthenticationController : ControllerBase
         if (await _context.Users.AnyAsync(x => x.NationalIdentificationNumber == nationalId, cancellationToken))
             return Conflict(new { message = "این کد شناسایی قبلاً در سامانه ثبت شده است." });
 
-        if (!await _context.Nationalities.AnyAsync(x => x.Id == request.NationalityId, cancellationToken))
+        if (!await _context.Nationalities.AnyAsync(
+            x => x.Id == request.NationalityId && x.Status == NationalityStatus.Active,
+            cancellationToken))
             return BadRequest(new { message = "ملیت انتخاب‌شده معتبر نیست." });
 
         var branch = await _context.Branches
