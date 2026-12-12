@@ -221,6 +221,8 @@ var services = scope.ServiceProvider;
 
 await services.GetRequiredService<PermissionSeeder>().SeedAsync();
 
+await services.GetRequiredService<NationalitySeeder>().SeedAsync();
+
 await services.GetRequiredService<RoleSeeder>().SeedAsync();
 
 await services.GetRequiredService<RolePermissionSeeder>().SeedAsync();
