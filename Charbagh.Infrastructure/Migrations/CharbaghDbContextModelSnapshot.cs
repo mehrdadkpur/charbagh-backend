@@ -694,7 +694,9 @@ namespace Charbagh.Infrastructure.Migrations
                     b.Property<DateTime?>("UpdatedAt").HasColumnType("datetime2");
                     b.HasKey("Id");
                     b.HasIndex("InstrumentId");
-                    b.HasIndex("StudentId", "InstrumentId")\n                        .IsUnique()\n                        .HasFilter("[Status] IN (1, 2, 3)");
+                    b.HasIndex("StudentId", "InstrumentId")
+                        .IsUnique()
+                        .HasFilter("[Status] IN (1, 2, 3)");
                     b.HasIndex("TeacherId");
                     b.ToTable("EnrollmentRequests", (string)null);
                 });
