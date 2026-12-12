@@ -79,7 +79,9 @@ public sealed class EnrollmentRequestsController : ControllerBase
         var hasOpenRequest = await _context.EnrollmentRequests.AnyAsync(x =>
             x.StudentId == student.Id &&
             x.InstrumentId == body.InstrumentId &&
-            x.Status != EnrollmentRequestStatus.Rejected,
+            (x.Status == EnrollmentRequestStatus.Pending ||
+             x.Status == EnrollmentRequestStatus.Reviewing ||
+             x.Status == EnrollmentRequestStatus.Approved),
             cancellationToken);
 
         if (hasOpenRequest)
