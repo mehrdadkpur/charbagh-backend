@@ -11,6 +11,10 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.HasIndex(x => x.NationalIdentificationNumber)
             .IsUnique();
 
+        builder.Property(x => x.Mobile)
+            .IsRequired()
+            .HasMaxLength(20);
+
         builder.HasIndex(x => x.Mobile)
             .IsUnique();
            
