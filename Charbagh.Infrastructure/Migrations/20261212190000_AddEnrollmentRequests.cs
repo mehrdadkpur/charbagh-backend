@@ -38,8 +38,9 @@ public partial class AddEnrollmentRequests : Migration
                 table.ForeignKey("FK_EnrollmentRequests_Teachers_TeacherId", x => x.TeacherId, "Teachers", "Id", onDelete: ReferentialAction.Restrict);
             });
 
-        migrationBuilder.CreateIndex("IX_EnrollmentRequests_StudentId_InstrumentId_Status",
-            "EnrollmentRequests", new[] { "StudentId", "InstrumentId", "Status" });
+        migrationBuilder.CreateIndex("IX_EnrollmentRequests_StudentId_InstrumentId",
+            "EnrollmentRequests", new[] { "StudentId", "InstrumentId" }, unique: true,
+            filter: "[Status] IN (1, 2, 3)");
         migrationBuilder.CreateIndex("IX_EnrollmentRequests_InstrumentId", "EnrollmentRequests", "InstrumentId");
         migrationBuilder.CreateIndex("IX_EnrollmentRequests_TeacherId", "EnrollmentRequests", "TeacherId");
     }
