@@ -52,9 +52,6 @@ public sealed class AuthenticationController : ControllerBase
         if (!IsValidMobile(mobile))
             return BadRequest(new { message = "شماره موبایل معتبر نیست." });
 
-        if (await _context.Users.AnyAsync(x => x.Mobile == mobile, cancellationToken))
-            return Conflict(new { message = "این شماره موبایل قبلاً ثبت شده است. وارد حساب خود شوید." });
-
         var sent = await _otpService.SendAsync(mobile, cancellationToken);
         if (!sent)
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
@@ -88,13 +85,6 @@ public sealed class AuthenticationController : ControllerBase
             !Enum.IsDefined(request.Gender))
             return BadRequest(new { message = "لطفاً اطلاعات هویتی و رمز عبور را به‌درستی تکمیل کنید. رمز عبور باید حداقل ۱۰ نویسه باشد." });
 
-        if (await _context.Users.AnyAsync(x => x.Mobile == mobile, cancellationToken))
-            return Conflict(new { message = "این شماره موبایل قبلاً ثبت شده است." });
-
-        var nationalId = request.NationalIdentificationNumber.Trim();
-        if (await _context.Users.AnyAsync(x => x.NationalIdentificationNumber == nationalId, cancellationToken))
-            return Conflict(new { message = "این کد شناسایی قبلاً در سامانه ثبت شده است." });
-
         if (!await _context.Nationalities.AnyAsync(
             x => x.Id == request.NationalityId && x.Status == NationalityStatus.Active,
             cancellationToken))
@@ -116,6 +106,14 @@ public sealed class AuthenticationController : ControllerBase
 
         if (!_otpService.Verify(mobile, request.Code))
             return Unauthorized(new { message = "کد تأیید نادرست، منقضی یا بیش از حد مجاز وارد شده است." });
+
+        // Only reveal account-identity conflicts after the requester proves control of the mobile number.
+        if (await _context.Users.AnyAsync(x => x.Mobile == mobile, cancellationToken))
+            return Conflict(new { message = "این شماره موبایل قبلاً ثبت شده است. وارد حساب خود شوید." });
+
+        var nationalId = request.NationalIdentificationNumber.Trim();
+        if (await _context.Users.AnyAsync(x => x.NationalIdentificationNumber == nationalId, cancellationToken))
+            return Conflict(new { message = "این کد شناسایی قبلاً در سامانه ثبت شده است." });
 
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
         try
