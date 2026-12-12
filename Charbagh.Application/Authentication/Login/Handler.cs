@@ -80,8 +80,13 @@ public sealed class LoginHandler : IRequestHandler<LoginCommand, LoginResponse>
         }
 
         var branchId = userBranch.BranchId;
-        var hasActiveRole = await _permissionChecker.HasAnyActiveRoleAsync(
-            user.Id, branchId, cancellationToken);
+        var activeUserBranchRole = userBranch.UserBranchRoles
+            .OrderBy(x => x.AssignedAt)
+            .FirstOrDefault();
+
+        var hasActiveRole = activeUserBranchRole is not null &&
+            await _permissionChecker.HasAnyActiveRoleAsync(
+                user.Id, branchId, cancellationToken);
 
         if (!hasActiveRole)
         {
@@ -105,7 +110,7 @@ public sealed class LoginHandler : IRequestHandler<LoginCommand, LoginResponse>
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return new LoginResponse(
-            user.Id, branchId, user.FirstName, user.LastName, user.Mobile,
+            user.Id, branchId, activeUserBranchRole!.Id, user.FirstName, user.LastName, user.Mobile,
             user.FullName, accessToken, refreshTokenValue);
     }
 
