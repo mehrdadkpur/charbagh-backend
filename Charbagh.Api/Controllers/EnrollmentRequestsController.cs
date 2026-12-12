@@ -129,7 +129,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
                 x.InstrumentId,
                 InstrumentName = x.Instrument.Name,
                 x.TeacherId,
-                TeacherName = x.Teacher == null ? null : x.Teacher.FirstName + " " + x.Teacher.LastName,
+                TeacherName = x.Teacher == null ? null : x.Teacher.User.FirstName + " " + x.Teacher.User.LastName,
                 x.ExperienceLevel,
                 x.PreferredSchedule,
                 x.Notes,
