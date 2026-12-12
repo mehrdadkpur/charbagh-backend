@@ -85,9 +85,6 @@ public sealed class AuthenticationController : ControllerBase
             !Enum.IsDefined(request.Gender))
             return BadRequest(new { message = "لطفاً اطلاعات هویتی و رمز عبور را به‌درستی تکمیل کنید. رمز عبور باید حداقل ۱۰ نویسه باشد." });
 
-        if (!_otpService.Verify(mobile, request.Code))
-            return Unauthorized(new { message = "کد تأیید نادرست، منقضی یا بیش از حد مجاز وارد شده است." });
-
         if (await _context.Users.AnyAsync(x => x.Mobile == mobile, cancellationToken))
             return Conflict(new { message = "این شماره موبایل قبلاً ثبت شده است." });
 
@@ -111,6 +108,9 @@ public sealed class AuthenticationController : ControllerBase
         if (studentRole is null)
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
                 new { message = "نقش پایه هنرجو در سامانه پیکربندی نشده است." });
+
+        if (!_otpService.Verify(mobile, request.Code))
+            return Unauthorized(new { message = "کد تأیید نادرست، منقضی یا بیش از حد مجاز وارد شده است." });
 
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
         try
