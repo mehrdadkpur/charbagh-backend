@@ -12,29 +12,28 @@ namespace Charbagh.Infrastructure.Persistence.Context;
 
 public sealed class CharbaghDbContext : DbContext
 {
-    public CharbaghDbContext(DbContextOptions<CharbaghDbContext> options): base(options)
-    {
-    }
+    public CharbaghDbContext(DbContextOptions<CharbaghDbContext> options): base(options) { }
 
     public DbSet<Branch> Branches => Set<Branch>();
     public DbSet<Instrument> Instruments => Set<Instrument>();
     public DbSet<InstrumentCategory> InstrumentCategories => Set<InstrumentCategory>();
     public DbSet<User> Users => Set<User>();
     public DbSet<Nationality> Nationalities => Set<Nationality>();
-    public DbSet <Student> Students => Set<Student>();
+    public DbSet<Student> Students => Set<Student>();
     public DbSet<Teacher> Teachers => Set<Teacher>();
     public DbSet<Parent> Parents => Set<Parent>();
     public DbSet<Staff> Staffs => Set<Staff>();
-    public DbSet <StudentParent> StudentParents => Set<StudentParent>();
-    public DbSet <Book> Books => Set<Book>();
-    public DbSet <BookItem> BookItems => Set<BookItem>();
-    public DbSet <LessonAssignment> LessonAssignments => Set<LessonAssignment>();
+    public DbSet<StudentParent> StudentParents => Set<StudentParent>();
+    public DbSet<Book> Books => Set<Book>();
+    public DbSet<BookItem> BookItems => Set<BookItem>();
+    public DbSet<LessonAssignment> LessonAssignments => Set<LessonAssignment>();
     public DbSet<TeachingPlan> TeachingPlans => Set<TeachingPlan>();
     public DbSet<LessonSession> LessonSessions => Set<LessonSession>();
     public DbSet<LessonContent> LessonContents => Set<LessonContent>();
     public DbSet<Attendance> Attendances => Set<Attendance>();
     public DbSet<PracticeAssignment> PracticeAssignments => Set<PracticeAssignment>();
     public DbSet<Evaluation> Evaluations => Set<Evaluation>();
+    public DbSet<EnrollmentRequest> EnrollmentRequests => Set<EnrollmentRequest>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
     public DbSet<EducationService> EducationServices => Set<EducationService>();
@@ -64,42 +63,23 @@ public sealed class CharbaghDbContext : DbContext
     public DbSet<Discount> Discounts => Set<Discount>();
     public DbSet<SiteAppearance> SiteAppearances => Set<SiteAppearance>();
 
-
-
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
-
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(CharbaghDbContext).Assembly);
-
-        foreach (var foreignKey in modelBuilder.Model
-                     .GetEntityTypes()
-                     .SelectMany(e => e.GetForeignKeys()))
-        {
+        foreach (var foreignKey in modelBuilder.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()))
             if (foreignKey.DeleteBehavior == DeleteBehavior.Cascade)
-            {
                 foreignKey.DeleteBehavior = DeleteBehavior.Restrict;
-            }
-        }
     }
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         var entries = ChangeTracker.Entries<BaseEntity>();
-
         foreach (var entry in entries)
         {
-            if (entry.State == EntityState.Added)
-            {
-                entry.Entity.MarkAsCreated();
-            }
-
-            if (entry.State == EntityState.Modified)
-            {
-                entry.Entity.MarkAsUpdated();
-            }
+            if (entry.State == EntityState.Added) entry.Entity.MarkAsCreated();
+            if (entry.State == EntityState.Modified) entry.Entity.MarkAsUpdated();
         }
-
         return base.SaveChangesAsync(cancellationToken);
     }
 }
