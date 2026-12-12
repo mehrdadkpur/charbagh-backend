@@ -52,8 +52,12 @@ public sealed class AuthenticationController : ControllerBase
         if (!IsValidMobile(mobile))
             return BadRequest(new { message = "شماره موبایل معتبر نیست." });
 
-        var sent = await _otpService.SendAsync(mobile, cancellationToken);
-        if (!sent)
+        var sendResult = await _otpService.SendAsync(mobile, cancellationToken);
+        if (sendResult == OtpSendResult.CooldownActive)
+            return StatusCode(StatusCodes.Status429TooManyRequests,
+                new { message = "برای ارسال مجدد کد، لطفاً ۶۰ ثانیه صبر کنید.", retryAfterSeconds = 60 });
+
+        if (sendResult == OtpSendResult.SmsUnavailable)
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
                 new { message = "در حال حاضر امکان ارسال پیامک وجود ندارد. تنظیمات سرویس پیامک را بررسی کنید." });
 
@@ -104,7 +108,7 @@ public sealed class AuthenticationController : ControllerBase
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
                 new { message = "نقش پایه هنرجو در سامانه پیکربندی نشده است." });
 
-        if (!_otpService.Verify(mobile, request.Code))
+        if (!await _otpService.VerifyAsync(mobile, request.Code, cancellationToken))
             return Unauthorized(new { message = "کد تأیید نادرست، منقضی یا بیش از حد مجاز وارد شده است." });
 
         // Only reveal account-identity conflicts after the requester proves control of the mobile number.
