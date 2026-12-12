@@ -1,0 +1,82 @@
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
+
+namespace Charbagh.Infrastructure.Sms;
+
+public interface IRegistrationOtpService
+{
+    Task<bool> SendAsync(string mobile, CancellationToken cancellationToken);
+    bool Verify(string mobile, string code);
+}
+
+public sealed class RegistrationOtpService : IRegistrationOtpService
+{
+    private static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan ResendCooldown = TimeSpan.FromSeconds(60);
+    private const int MaximumAttempts = 5;
+
+    private readonly IMemoryCache _cache;
+    private readonly ISmsSender _smsSender;
+    private readonly byte[] _pepper;
+
+    public RegistrationOtpService(
+        IMemoryCache cache,
+        ISmsSender smsSender,
+        IConfiguration configuration)
+    {
+        _cache = cache;
+        _smsSender = smsSender;
+        var secret = configuration["Jwt:SecretKey"];
+        if (string.IsNullOrWhiteSpace(secret) || secret.Length < 32)
+            throw new InvalidOperationException("A strong JWT secret is required for registration OTP protection.");
+        _pepper = Encoding.UTF8.GetBytes(secret);
+    }
+
+    public async Task<bool> SendAsync(string mobile, CancellationToken cancellationToken)
+    {
+        var cooldownKey = $"registration-otp-cooldown:{mobile}";
+        if (_cache.TryGetValue(cooldownKey, out _))
+            return false;
+
+        var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+        var message = $"کد تأیید شماره موبایل شما در چهارباغ: {code}";
+        if (!await _smsSender.SendAsync(mobile, message, cancellationToken))
+            return false;
+
+        var entry = new OtpEntry(Hash(mobile, code), 0);
+        _cache.Set($"registration-otp:{mobile}", entry, CodeLifetime);
+        _cache.Set(cooldownKey, true, ResendCooldown);
+        return true;
+    }
+
+    public bool Verify(string mobile, string code)
+    {
+        var key = $"registration-otp:{mobile}";
+        if (!_cache.TryGetValue(key, out OtpEntry? entry) || entry is null)
+            return false;
+
+        if (entry.Attempts >= MaximumAttempts)
+        {
+            _cache.Remove(key);
+            return false;
+        }
+
+        var suppliedHash = Hash(mobile, code);
+        if (!CryptographicOperations.FixedTimeEquals(entry.Hash, suppliedHash))
+        {
+            _cache.Set(key, entry with { Attempts = entry.Attempts + 1 }, CodeLifetime);
+            return false;
+        }
+
+        _cache.Remove(key);
+        _cache.Remove($"registration-otp-cooldown:{mobile}");
+        return true;
+    }
+
+    private byte[] Hash(string mobile, string code)
+        => HMACSHA256.HashData(_pepper, Encoding.UTF8.GetBytes($"{mobile}:{code}"));
+
+    private sealed record OtpEntry(byte[] Hash, int Attempts);
+}
