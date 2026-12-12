@@ -1,12 +1,18 @@
-﻿using Charbagh.Application.Abstractions.Security;
+using Charbagh.Application.Abstractions.Security;
 using Charbagh.Application.Authentication.CreateUser;
 using Charbagh.Application.Authentication.Login;
 using Charbagh.Application.Authentication.Logout;
 using Charbagh.Application.Authentication.RefreshToken;
 using Charbagh.Application.Users.Create;
+using Charbagh.Domain.Entities.Identity;
+using Charbagh.Infrastructure.Persistence.Context;
+using Charbagh.Infrastructure.Sms;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 
 namespace Charbagh.Api.Controllers.Identity;
 
@@ -16,23 +22,154 @@ public sealed class AuthenticationController : ControllerBase
 {
     private readonly ISender _sender;
     private readonly ICurrentUser _currentUser;
+    private readonly CharbaghDbContext _context;
+    private readonly IPasswordHasher _passwordHasher;
+    private readonly IRegistrationOtpService _otpService;
 
-    public AuthenticationController(ISender sender , ICurrentUser currentUser)
+    public AuthenticationController(
+        ISender sender,
+        ICurrentUser currentUser,
+        CharbaghDbContext context,
+        IPasswordHasher passwordHasher,
+        IRegistrationOtpService otpService)
     {
         _sender = sender;
         _currentUser = currentUser;
+        _context = context;
+        _passwordHasher = passwordHasher;
+        _otpService = otpService;
     }
 
+    [AllowAnonymous]
     [HttpPost("register")]
-    public async Task<ActionResult<CreateUserResponse>> Register( [FromBody] CreateUserCommand command, CancellationToken cancellationToken)
+    public async Task<IActionResult> Register(
+        [FromBody] RegisterMobileRequest request,
+        CancellationToken cancellationToken)
     {
-        var result = await _sender.Send(command, cancellationToken);
+        var mobile = NormalizeMobile(request.Mobile);
+        if (!IsValidMobile(mobile))
+            return BadRequest(new { message = "شماره موبایل معتبر نیست." });
 
-        return Ok(result);
+        if (await _context.Users.AnyAsync(x => x.Mobile == mobile, cancellationToken))
+            return Conflict(new { message = "این شماره موبایل قبلاً ثبت شده است. وارد حساب خود شوید." });
+
+        var sent = await _otpService.SendAsync(mobile, cancellationToken);
+        if (!sent)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                new { message = "در حال حاضر امکان ارسال پیامک وجود ندارد. تنظیمات سرویس پیامک را بررسی کنید." });
+
+        return Accepted(new { message = "کد تأیید ارسال شد.", expiresInSeconds = 300, resendAfterSeconds = 60 });
+    }
+
+    [AllowAnonymous]
+    [HttpPost("verify-otp")]
+    public async Task<IActionResult> VerifyRegistration(
+        [FromBody] VerifyRegistrationRequest request,
+        CancellationToken cancellationToken)
+    {
+        var mobile = NormalizeMobile(request.Mobile);
+        if (!IsValidMobile(mobile) || string.IsNullOrWhiteSpace(request.Code) ||
+            !Regex.IsMatch(request.Code, @"^\d{6}$"))
+            return BadRequest(new { message = "اطلاعات تأیید شماره موبایل معتبر نیست." });
+
+        if (string.IsNullOrWhiteSpace(request.FirstName) ||
+            request.FirstName.Trim().Length > 100 ||
+            string.IsNullOrWhiteSpace(request.LastName) ||
+            request.LastName.Trim().Length > 100 ||
+            string.IsNullOrWhiteSpace(request.Password) ||
+            request.Password.Length < 10 ||
+            request.Password.Length > 128 ||
+            string.IsNullOrWhiteSpace(request.NationalIdentificationNumber) ||
+            request.NationalIdentificationNumber.Trim().Length > 30 ||
+            request.NationalityId == Guid.Empty ||
+            !Enum.IsDefined(request.Gender))
+            return BadRequest(new { message = "لطفاً اطلاعات هویتی و رمز عبور را به‌درستی تکمیل کنید. رمز عبور باید حداقل ۱۰ نویسه باشد." });
+
+        if (!await _otpService.Verify(mobile, request.Code))
+            return Unauthorized(new { message = "کد تأیید نادرست، منقضی یا بیش از حد مجاز وارد شده است." });
+
+        if (await _context.Users.AnyAsync(x => x.Mobile == mobile, cancellationToken))
+            return Conflict(new { message = "این شماره موبایل قبلاً ثبت شده است." });
+
+        var nationalId = request.NationalIdentificationNumber.Trim();
+        if (await _context.Users.AnyAsync(x => x.NationalIdentificationNumber == nationalId, cancellationToken))
+            return Conflict(new { message = "این کد شناسایی قبلاً در سامانه ثبت شده است." });
+
+        if (!await _context.Nationalities.AnyAsync(x => x.Id == request.NationalityId, cancellationToken))
+            return BadRequest(new { message = "ملیت انتخاب‌شده معتبر نیست." });
+
+        var branch = await _context.Branches
+            .Where(x => x.IsActive)
+            .OrderBy(x => x.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (branch is null)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                new { message = "در حال حاضر شعبه فعالی برای ایجاد حساب وجود ندارد. لطفاً با آموزشگاه تماس بگیرید." });
+
+        var studentRole = await _context.Roles
+            .SingleOrDefaultAsync(x => x.Name == "Student" && x.IsActive, cancellationToken);
+        if (studentRole is null)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                new { message = "نقش پایه هنرجو در سامانه پیکربندی نشده است." });
+
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        try
+        {
+            var user = User.Create(
+                request.FirstName.Trim(),
+                request.LastName.Trim(),
+                mobile,
+                string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(),
+                request.NationalityId,
+                nationalId,
+                request.Gender,
+                string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim(),
+                request.BirthDate,
+                null,
+                null);
+
+            var password = _passwordHasher.HashPassword(request.Password);
+            user.SetPassword(password.Hash, password.Salt);
+            user.ConfirmMobile();
+            user.Activate();
+
+            var userBranch = UserBranch.Create(user.Id, branch.Id);
+            userBranch.SetAsDefault();
+            var userBranchRole = UserBranchRole.Create(userBranch.Id, studentRole.Id);
+
+            _context.Users.Add(user);
+            _context.UserBranches.Add(userBranch);
+            _context.UserBranchRoles.Add(userBranchRole);
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+
+            var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
+            var userAgent = Request.Headers["User-Agent"].ToString();
+            if (userAgent.Length > 500)
+                userAgent = userAgent[..500];
+
+            var login = await _sender.Send(
+                new LoginCommand(mobile, request.Password, ipAddress, userAgent),
+                cancellationToken);
+
+            return Ok(login);
+        }
+        catch (DbUpdateException)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return Conflict(new { message = "اطلاعات این حساب هم‌زمان در سامانه ثبت شده است. دوباره تلاش کنید." });
+        }
+        catch
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            throw;
+        }
     }
 
     [HttpPost("login")]
-    public async Task<ActionResult<LoginResponse>> Login( [FromBody] LoginCommand command, CancellationToken cancellationToken)
+    public async Task<ActionResult<LoginResponse>> Login(
+        [FromBody] LoginCommand command,
+        CancellationToken cancellationToken)
     {
         var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString();
         var userAgent = Request.Headers["User-Agent"].ToString();
@@ -62,32 +199,26 @@ public sealed class AuthenticationController : ControllerBase
     [HttpPost("refresh")]
     [AllowAnonymous]
     public async Task<IActionResult> Refresh(
-    [FromBody] RefreshTokenCommand command,
-    CancellationToken cancellationToken)
+        [FromBody] RefreshTokenCommand command,
+        CancellationToken cancellationToken)
     {
-        var response = await _sender.Send(
-            command,
-            cancellationToken);
-
+        var response = await _sender.Send(command, cancellationToken);
         return Ok(response);
     }
 
     [HttpPost("logout")]
     [AllowAnonymous]
     public async Task<IActionResult> Logout(
-    [FromBody] LogoutCommand command,
-    CancellationToken cancellationToken)
+        [FromBody] LogoutCommand command,
+        CancellationToken cancellationToken)
     {
-        await _sender.Send(
-            command,
-            cancellationToken);
-
+        await _sender.Send(command, cancellationToken);
         return NoContent();
     }
 
     [HttpGet("current-branch")]
     public IActionResult GetCurrentBranch(
-    [FromServices] ICurrentBranch currentBranch)
+        [FromServices] ICurrentBranch currentBranch)
     {
         return Ok(new
         {
@@ -95,4 +226,39 @@ public sealed class AuthenticationController : ControllerBase
             currentBranch.HasBranch
         });
     }
+
+    private static string NormalizeMobile(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return string.Empty;
+
+        var normalized = value.Trim()
+            .Replace("۰", "0").Replace("۱", "1").Replace("۲", "2")
+            .Replace("۳", "3").Replace("۴", "4").Replace("۵", "5")
+            .Replace("۶", "6").Replace("۷", "7").Replace("۸", "8")
+            .Replace("۹", "9").Replace("٠", "0").Replace("١", "1")
+            .Replace("٢", "2").Replace("٣", "3").Replace("٤", "4")
+            .Replace("٥", "5").Replace("٦", "6").Replace("٧", "7")
+            .Replace("٨", "8").Replace("٩", "9");
+
+        return normalized;
+    }
+
+    private static bool IsValidMobile(string mobile)
+        => Regex.IsMatch(mobile, @"^09\d{9}$");
 }
+
+public sealed record RegisterMobileRequest(string Mobile);
+
+public sealed record VerifyRegistrationRequest(
+    string Mobile,
+    string Code,
+    string FirstName,
+    string LastName,
+    string Password,
+    Guid NationalityId,
+    string NationalIdentificationNumber,
+    Gender Gender,
+    string? Email,
+    DateOnly? BirthDate,
+    string? Address);
