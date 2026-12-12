@@ -10,6 +10,7 @@ using Charbagh.Infrastructure.Sms;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
@@ -41,6 +42,7 @@ public sealed class AuthenticationController : ControllerBase
     }
 
     [AllowAnonymous]
+    [EnableRateLimiting("RegistrationOtp")]
     [HttpPost("register")]
     public async Task<IActionResult> Register(
         [FromBody] RegisterMobileRequest request,
@@ -62,6 +64,7 @@ public sealed class AuthenticationController : ControllerBase
     }
 
     [AllowAnonymous]
+    [EnableRateLimiting("RegistrationOtp")]
     [HttpPost("verify-otp")]
     public async Task<IActionResult> VerifyRegistration(
         [FromBody] VerifyRegistrationRequest request,
