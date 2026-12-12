@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 
 namespace Charbagh.Infrastructure.Sms;
 
@@ -24,14 +25,24 @@ public sealed class RegistrationOtpService : IRegistrationOtpService
     public RegistrationOtpService(
         IMemoryCache cache,
         ISmsSender smsSender,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        IHostEnvironment environment)
     {
         _cache = cache;
         _smsSender = smsSender;
-        var secret = configuration["Jwt:SecretKey"];
-        if (string.IsNullOrWhiteSpace(secret) || secret.Length < 32)
-            throw new InvalidOperationException("A strong JWT secret is required for registration OTP protection.");
-        _pepper = Encoding.UTF8.GetBytes(secret);
+        var secret = configuration["Sms:OtpPepper"];
+        if (string.IsNullOrWhiteSpace(secret))
+        {
+            if (!environment.IsDevelopment())
+                throw new InvalidOperationException("Sms:OtpPepper must be configured outside Development.");
+            _pepper = RandomNumberGenerator.GetBytes(32);
+        }
+        else
+        {
+            if (Encoding.UTF8.GetByteCount(secret) < 32)
+                throw new InvalidOperationException("Sms:OtpPepper must contain at least 32 bytes.");
+            _pepper = Encoding.UTF8.GetBytes(secret);
+        }
     }
 
     public async Task<bool> SendAsync(string mobile, CancellationToken cancellationToken)
