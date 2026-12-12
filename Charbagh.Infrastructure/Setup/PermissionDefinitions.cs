@@ -66,6 +66,10 @@ internal static class PermissionDefinitions
         new("Students", "students.update", PermissionAction.Update, "ویرایش هنرجو"),
         new("Students", "students.delete", PermissionAction.Delete, "حذف هنرجو"),
 
+        // Student enrollment requests
+        new("EnrollmentRequests", "enrollment-requests.view", PermissionAction.View, "مشاهده درخواست‌های ثبت‌نام"),
+        new("EnrollmentRequests", "enrollment-requests.approve", PermissionAction.Approve, "بررسی و تعیین وضعیت درخواست ثبت‌نام"),
+
         // People - Parents
         new("Parents", "parents.view", PermissionAction.View, "مشاهده والدین"),
         new("Parents", "parents.create", PermissionAction.Create, "ثبت والد"),
