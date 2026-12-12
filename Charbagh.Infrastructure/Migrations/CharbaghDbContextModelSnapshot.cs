@@ -1730,6 +1730,9 @@ namespace Charbagh.Infrastructure.Migrations
                     b.HasIndex("NationalIdentificationNumber")
                         .IsUnique();
 
+                    b.HasIndex("Mobile")
+                        .IsUnique();
+
                     b.HasIndex("NationalityId");
 
                     b.ToTable("Users", (string)null);
