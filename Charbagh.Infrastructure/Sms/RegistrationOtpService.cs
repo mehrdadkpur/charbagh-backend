@@ -40,6 +40,10 @@ public sealed class RegistrationOtpService : IRegistrationOtpService
     {
         _cache = cache;
         _smsSender = smsSender;
+
+        if (!environment.IsDevelopment() && _smsSender is not UnavailableSmsSender)
+            throw new InvalidOperationException("A shared persistent OTP store must be configured before enabling a production SMS provider.");
+
         var secret = configuration["Sms:OtpPepper"];
         if (string.IsNullOrWhiteSpace(secret))
         {
