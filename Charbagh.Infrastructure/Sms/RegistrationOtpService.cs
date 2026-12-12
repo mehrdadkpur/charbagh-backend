@@ -33,8 +33,8 @@ public sealed class RegistrationOtpService : IRegistrationOtpService
         var secret = configuration["Sms:OtpPepper"];
         if (string.IsNullOrWhiteSpace(secret))
         {
-            if (!environment.IsDevelopment())
-                throw new InvalidOperationException("Sms:OtpPepper must be configured outside Development.");
+            if (!environment.IsDevelopment() && _smsSender is not UnavailableSmsSender)
+                throw new InvalidOperationException("Sms:OtpPepper must be configured before enabling a production SMS provider.");
             _pepper = RandomNumberGenerator.GetBytes(32);
         }
         else
