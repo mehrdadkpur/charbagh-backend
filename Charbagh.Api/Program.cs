@@ -13,6 +13,7 @@ using Microsoft.OpenApi.Models;
 using System.Text;
 using System.Security.Claims;
 using Charbagh.Application.Abstractions.Persistence;
+using Charbagh.Infrastructure.Sms;
 
 const string FrontendCorsPolicy = "FrontendCors";
 var builder = WebApplication.CreateBuilder(args);
@@ -104,6 +105,15 @@ builder.Services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
 builder.Services.AddScoped<IAuthorizationHandler,PermissionAuthorizationHandler>();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddScoped<ISmsSender>(serviceProvider =>
+{
+    var logger = serviceProvider.GetRequiredService<ILogger<DevelopmentSmsSender>>();
+    var useDevelopmentSender = builder.Environment.IsDevelopment() &&
+        string.Equals(builder.Configuration["Sms:Provider"], "DevelopmentLog", StringComparison.OrdinalIgnoreCase);
+    return useDevelopmentSender
+        ? new DevelopmentSmsSender(logger)
+        : new UnavailableSmsSender();
+});
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
@@ -198,6 +208,8 @@ await services.GetRequiredService<PermissionSeeder>().SeedAsync();
 await services.GetRequiredService<RoleSeeder>().SeedAsync();
 
 await services.GetRequiredService<RolePermissionSeeder>().SeedAsync();
+
+await services.GetRequiredService<StudentRoleSeeder>().SeedAsync();
 
 if (args.Contains("--bootstrap-admin", StringComparer.OrdinalIgnoreCase))
 {
