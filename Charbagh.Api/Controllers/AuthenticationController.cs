@@ -85,7 +85,7 @@ public sealed class AuthenticationController : ControllerBase
             !Enum.IsDefined(request.Gender))
             return BadRequest(new { message = "لطفاً اطلاعات هویتی و رمز عبور را به‌درستی تکمیل کنید. رمز عبور باید حداقل ۱۰ نویسه باشد." });
 
-        if (!await _otpService.Verify(mobile, request.Code))
+        if (!_otpService.Verify(mobile, request.Code))
             return Unauthorized(new { message = "کد تأیید نادرست، منقضی یا بیش از حد مجاز وارد شده است." });
 
         if (await _context.Users.AnyAsync(x => x.Mobile == mobile, cancellationToken))
@@ -115,7 +115,7 @@ public sealed class AuthenticationController : ControllerBase
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
         try
         {
-            var user = User.Create(
+            var user = Charbagh.Domain.Entities.Identity.User.Create(
                 request.FirstName.Trim(),
                 request.LastName.Trim(),
                 mobile,
