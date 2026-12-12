@@ -1693,7 +1693,8 @@ namespace Charbagh.Infrastructure.Migrations
 
                     b.Property<string>("Mobile")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<bool>("MobileConfirmed")
                         .HasColumnType("bit");
