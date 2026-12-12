@@ -1,8 +1,9 @@
-﻿namespace Charbagh.Application.Authentication.Login;
+namespace Charbagh.Application.Authentication.Login;
 
 public sealed record LoginResponse(
     Guid UserId,
     Guid BranchId,
+    Guid ActiveRoleId,
     string FirstName,
     string LastName,
     string Mobile,
