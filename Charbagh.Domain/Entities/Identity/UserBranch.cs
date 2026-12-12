@@ -35,6 +35,7 @@ public sealed class UserBranch : BaseEntity
         Guid branchId,
         Guid? assignedBy)
     {
+        Id = Guid.NewGuid();
         UserId = userId;
         BranchId = branchId;
         AssignedBy = assignedBy;
