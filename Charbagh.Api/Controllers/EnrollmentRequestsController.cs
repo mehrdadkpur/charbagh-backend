@@ -222,6 +222,10 @@ public sealed class EnrollmentRequestsController : ControllerBase
         {
             return BadRequest(new { message = exception.Message });
         }
+        catch (DbUpdateException)
+        {
+            return Conflict(new { message = "برای این ساز درخواست فعال دیگری ثبت شده است؛ درخواست جدیدتر را بررسی کنید." });
+        }
 
         return Ok(new { request.Id, request.Status, request.ReviewNotes, request.ReviewedAt });
     }
