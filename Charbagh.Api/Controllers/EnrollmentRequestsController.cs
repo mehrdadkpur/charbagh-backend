@@ -76,6 +76,9 @@ public sealed class EnrollmentRequestsController : ControllerBase
             await _context.Students.AddAsync(student, cancellationToken);
         }
 
+        if (student.Status is StudentStatus.Blocked or StudentStatus.Suspended)
+            return Forbid();
+
         var hasOpenRequest = await _context.EnrollmentRequests.AnyAsync(x =>
             x.StudentId == student.Id &&
             x.InstrumentId == body.InstrumentId &&
@@ -100,7 +103,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
 
         return CreatedAtAction(
             nameof(GetMine),
-            new { id = request.Id },
+            null,
             new
             {
                 request.Id,
