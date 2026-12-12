@@ -99,7 +99,14 @@ public sealed class EnrollmentRequestsController : ControllerBase
             body.Notes);
 
         await _context.EnrollmentRequests.AddAsync(request, cancellationToken);
-        await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict(new { message = "برای این ساز درخواست فعالی ثبت شده است." });
+        }
 
         return CreatedAtAction(
             nameof(GetMine),
