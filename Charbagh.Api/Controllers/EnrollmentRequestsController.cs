@@ -177,6 +177,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var request = await _context.EnrollmentRequests
+            .Include(x => x.Student)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
         if (request is null)
@@ -187,10 +188,10 @@ public sealed class EnrollmentRequestsController : ControllerBase
 
         try
         {
-            request.Review(
-                (EnrollmentRequestStatus)body.Status,
-                body.ReviewNotes,
-                _currentUser.UserId);
+            var newStatus = (EnrollmentRequestStatus)body.Status;
+            request.Review(newStatus, body.ReviewNotes, _currentUser.UserId);
+            if (newStatus == EnrollmentRequestStatus.Approved && request.Student.Status == StudentStatus.Pending)
+                request.Student.Activate();
             await _context.SaveChangesAsync(cancellationToken);
         }
         catch (InvalidOperationException exception)
