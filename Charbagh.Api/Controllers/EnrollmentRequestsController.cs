@@ -39,7 +39,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
             return BadRequest(new { message = "ساز انتخاب‌شده معتبر نیست." });
 
         var instrumentExists = await _context.Instruments
-            .AnyAsync(x => x.Id == body.InstrumentId, cancellationToken);
+            .AnyAsync(x => x.Id == body.InstrumentId && x.IsActive, cancellationToken);
         if (!instrumentExists)
             return NotFound(new { message = "ساز موردنظر پیدا نشد." });
 
