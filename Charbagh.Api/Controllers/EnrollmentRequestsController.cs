@@ -90,13 +90,21 @@ public sealed class EnrollmentRequestsController : ControllerBase
         if (hasOpenRequest)
             return Conflict(new { message = "برای این ساز قبلاً درخواست ثبت‌نام ارسال کرده‌اید و هنوز امکان ثبت درخواست جدید وجود ندارد." });
 
-        var request = EnrollmentRequest.Create(
-            student.Id,
-            body.InstrumentId,
-            body.TeacherId,
-            body.ExperienceLevel,
-            body.PreferredSchedule,
-            body.Notes);
+        EnrollmentRequest request;
+        try
+        {
+            request = EnrollmentRequest.Create(
+                student.Id,
+                body.InstrumentId,
+                body.TeacherId,
+                body.ExperienceLevel,
+                body.PreferredSchedule,
+                body.Notes);
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(new { message = exception.Message });
+        }
 
         await _context.EnrollmentRequests.AddAsync(request, cancellationToken);
         try
