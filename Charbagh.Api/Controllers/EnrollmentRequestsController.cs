@@ -1,0 +1,216 @@
+using Charbagh.Api.Authorization;
+using Charbagh.Application.Abstractions.Persistence;
+using Charbagh.Application.Abstractions.Security;
+using Charbagh.Domain.Entities.Education.StudentEducation;
+using Charbagh.Domain.Entities.People;
+using Charbagh.Domain.Enums;
+using Charbagh.Infrastructure.Persistence.Context;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace Charbagh.Api.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+[Authorize]
+public sealed class EnrollmentRequestsController : ControllerBase
+{
+    private readonly CharbaghDbContext _context;
+    private readonly ICurrentUser _currentUser;
+    private readonly IStudentCodeGenerator _studentCodeGenerator;
+
+    public EnrollmentRequestsController(
+        CharbaghDbContext context,
+        ICurrentUser currentUser,
+        IStudentCodeGenerator studentCodeGenerator)
+    {
+        _context = context;
+        _currentUser = currentUser;
+        _studentCodeGenerator = studentCodeGenerator;
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Create(
+        [FromBody] CreateEnrollmentRequestBody body,
+        CancellationToken cancellationToken)
+    {
+        if (body.InstrumentId == Guid.Empty)
+            return BadRequest(new { message = "ساز انتخاب‌شده معتبر نیست." });
+
+        var instrumentExists = await _context.Instruments
+            .AnyAsync(x => x.Id == body.InstrumentId, cancellationToken);
+        if (!instrumentExists)
+            return NotFound(new { message = "ساز موردنظر پیدا نشد." });
+
+        if (body.TeacherId.HasValue)
+        {
+            var teacherCanTeachInstrument = await _context.TeacherInstruments
+                .Include(x => x.Teacher)
+                .AnyAsync(x =>
+                    x.InstrumentId == body.InstrumentId &&
+                    x.TeacherId == body.TeacherId.Value &&
+                    x.IsActive &&
+                    x.Teacher.Status == TeacherStatus.Active,
+                    cancellationToken);
+
+            if (!teacherCanTeachInstrument)
+                return BadRequest(new { message = "مدرس انتخاب‌شده در حال حاضر برای این ساز فعال نیست." });
+        }
+
+        var student = await _context.Students
+            .FirstOrDefaultAsync(x => x.UserId == _currentUser.UserId, cancellationToken);
+
+        if (student is null)
+        {
+            var userExists = await _context.Users
+                .AnyAsync(x => x.Id == _currentUser.UserId, cancellationToken);
+            if (!userExists)
+                return Unauthorized();
+
+            var studentCode = await _studentCodeGenerator.GenerateAsync(cancellationToken);
+            student = Student.Create(
+                _currentUser.UserId,
+                studentCode,
+                DateOnly.FromDateTime(DateTime.UtcNow));
+            await _context.Students.AddAsync(student, cancellationToken);
+        }
+
+        var hasOpenRequest = await _context.EnrollmentRequests.AnyAsync(x =>
+            x.StudentId == student.Id &&
+            x.InstrumentId == body.InstrumentId &&
+            x.Status != EnrollmentRequestStatus.Rejected,
+            cancellationToken);
+
+        if (hasOpenRequest)
+            return Conflict(new { message = "برای این ساز قبلاً درخواست ثبت‌نام ارسال کرده‌اید و هنوز امکان ثبت درخواست جدید وجود ندارد." });
+
+        var request = EnrollmentRequest.Create(
+            student.Id,
+            body.InstrumentId,
+            body.TeacherId,
+            body.ExperienceLevel,
+            body.PreferredSchedule,
+            body.Notes);
+
+        await _context.EnrollmentRequests.AddAsync(request, cancellationToken);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return CreatedAtAction(
+            nameof(GetMine),
+            new { id = request.Id },
+            new
+            {
+                request.Id,
+                request.StudentId,
+                request.InstrumentId,
+                request.TeacherId,
+                request.Status,
+                student.StudentCode,
+                request.CreatedAt
+            });
+    }
+
+    [HttpGet("mine")]
+    public async Task<IActionResult> GetMine(CancellationToken cancellationToken)
+    {
+        var requests = await _context.EnrollmentRequests
+            .AsNoTracking()
+            .Where(x => x.Student.UserId == _currentUser.UserId)
+            .OrderByDescending(x => x.CreatedAt)
+            .Select(x => new
+            {
+                x.Id,
+                x.InstrumentId,
+                InstrumentName = x.Instrument.Name,
+                x.TeacherId,
+                TeacherName = x.Teacher == null ? null : x.Teacher.FirstName + " " + x.Teacher.LastName,
+                x.ExperienceLevel,
+                x.PreferredSchedule,
+                x.Notes,
+                x.Status,
+                x.ReviewNotes,
+                x.CreatedAt,
+                x.ReviewedAt,
+                StudentCode = x.Student.StudentCode
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(requests);
+    }
+
+    [HttpGet]
+    [HasPermission("EnrollmentRequests", PermissionAction.View)]
+    public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
+    {
+        var requests = await _context.EnrollmentRequests
+            .AsNoTracking()
+            .OrderByDescending(x => x.CreatedAt)
+            .Select(x => new
+            {
+                x.Id,
+                x.StudentId,
+                StudentName = x.Student.User.FirstName + " " + x.Student.User.LastName,
+                StudentCode = x.Student.StudentCode,
+                x.InstrumentId,
+                InstrumentName = x.Instrument.Name,
+                x.TeacherId,
+                TeacherName = x.Teacher == null ? null : x.Teacher.FirstName + " " + x.Teacher.LastName,
+                x.ExperienceLevel,
+                x.PreferredSchedule,
+                x.Notes,
+                x.Status,
+                x.ReviewNotes,
+                x.CreatedAt,
+                x.ReviewedAt
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(requests);
+    }
+
+    [HttpPatch("{id:guid}/review")]
+    [HasPermission("EnrollmentRequests", PermissionAction.Approve)]
+    public async Task<IActionResult> Review(
+        Guid id,
+        [FromBody] ReviewEnrollmentRequestBody body,
+        CancellationToken cancellationToken)
+    {
+        var request = await _context.EnrollmentRequests
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+        if (request is null)
+            return NotFound();
+
+        if (!Enum.IsDefined(typeof(EnrollmentRequestStatus), body.Status))
+            return BadRequest(new { message = "وضعیت انتخاب‌شده معتبر نیست." });
+
+        try
+        {
+            request.Review(
+                (EnrollmentRequestStatus)body.Status,
+                body.ReviewNotes,
+                _currentUser.UserId);
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Conflict(new { message = exception.Message });
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(new { message = exception.Message });
+        }
+
+        return Ok(new { request.Id, request.Status, request.ReviewNotes, request.ReviewedAt });
+    }
+}
+
+public sealed record CreateEnrollmentRequestBody(
+    Guid InstrumentId,
+    Guid? TeacherId,
+    string? ExperienceLevel,
+    string? PreferredSchedule,
+    string? Notes);
+
+public sealed record ReviewEnrollmentRequestBody(int Status, string? ReviewNotes);
