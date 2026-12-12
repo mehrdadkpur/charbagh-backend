@@ -45,8 +45,8 @@ public sealed class RegistrationOtpService : IRegistrationOtpService
         if (!await _smsSender.SendAsync(mobile, message, cancellationToken))
             return false;
 
-        var entry = new OtpEntry(Hash(mobile, code), 0);
-        _cache.Set($"registration-otp:{mobile}", entry, CodeLifetime);
+        var entry = new OtpEntry(Hash(mobile, code), 0, DateTimeOffset.UtcNow.Add(CodeLifetime));
+        _cache.Set($"registration-otp:{mobile}", entry, entry.ExpiresAtUtc);
         _cache.Set(cooldownKey, true, ResendCooldown);
         return true;
     }
@@ -57,7 +57,7 @@ public sealed class RegistrationOtpService : IRegistrationOtpService
         if (!_cache.TryGetValue(key, out OtpEntry? entry) || entry is null)
             return false;
 
-        if (entry.Attempts >= MaximumAttempts)
+        if (entry.ExpiresAtUtc <= DateTimeOffset.UtcNow || entry.Attempts >= MaximumAttempts)
         {
             _cache.Remove(key);
             return false;
@@ -66,17 +66,16 @@ public sealed class RegistrationOtpService : IRegistrationOtpService
         var suppliedHash = Hash(mobile, code);
         if (!CryptographicOperations.FixedTimeEquals(entry.Hash, suppliedHash))
         {
-            _cache.Set(key, entry with { Attempts = entry.Attempts + 1 }, CodeLifetime);
+            _cache.Set(key, entry with { Attempts = entry.Attempts + 1 }, entry.ExpiresAtUtc);
             return false;
         }
 
         _cache.Remove(key);
-        _cache.Remove($"registration-otp-cooldown:{mobile}");
         return true;
     }
 
     private byte[] Hash(string mobile, string code)
         => HMACSHA256.HashData(_pepper, Encoding.UTF8.GetBytes($"{mobile}:{code}"));
 
-    private sealed record OtpEntry(byte[] Hash, int Attempts);
+    private sealed record OtpEntry(byte[] Hash, int Attempts, DateTimeOffset ExpiresAtUtc);
 }
