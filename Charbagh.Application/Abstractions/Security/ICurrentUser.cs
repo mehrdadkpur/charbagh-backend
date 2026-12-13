@@ -9,4 +9,6 @@ public interface ICurrentUser
     string? FullName { get; }
 
     bool IsAuthenticated { get; }
+
+    Guid? UserBranchRoleId { get; }
 }
