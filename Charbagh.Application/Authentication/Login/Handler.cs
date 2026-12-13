@@ -95,7 +95,8 @@ public sealed class LoginHandler : IRequestHandler<LoginCommand, LoginResponse>
             throw new UnauthorizedAccessException(InvalidCredentials);
         }
         var accessToken = _jwtTokenGenerator.GenerateToken(
-            user.Id, branchId, user.Mobile, user.FullName, user.SecurityStamp);
+            user.Id, branchId, user.Mobile, user.FullName, user.SecurityStamp,
+            activeUserBranchRole!.Id);
 
         var loginHistory = LoginHistory.Create(
             user.Id, request.Mobile, isSuccessful: true,
