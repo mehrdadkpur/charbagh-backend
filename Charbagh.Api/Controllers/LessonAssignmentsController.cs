@@ -71,6 +71,7 @@ public sealed class LessonAssignmentsController : ControllerBase
         }
     }
 
+    [Authorize]
     [HttpGet("{id:guid}/billing-sessions")]
     public async Task<IActionResult> GetBillingSessions(Guid id, CancellationToken cancellationToken)
     {
@@ -115,6 +116,7 @@ public sealed class LessonAssignmentsController : ControllerBase
             }));
     }
 
+    [Authorize]
     [HttpPost("{id:guid}/billing-invoices")]
     public async Task<IActionResult> CreateBillingInvoice(
         Guid id,
