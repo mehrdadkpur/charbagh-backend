@@ -10,6 +10,7 @@ using Charbagh.Application.LessonAssignments.Suspend;
 using Charbagh.Application.LessonAssignments.Resume;
 using Charbagh.Application.LessonAssignments.GetByStudentId;
 using Charbagh.Application.LessonAssignments.Update;
+using Charbagh.Application.Abstractions.Security;
 
 namespace Charbagh.Api.Controllers;
 
@@ -19,11 +20,13 @@ public sealed class LessonAssignmentsController : ControllerBase
 {
     private readonly IMediator _mediator;
     private readonly CharbaghDbContext _context;
+    private readonly ICurrentUser _currentUser;
 
-    public LessonAssignmentsController(IMediator mediator, CharbaghDbContext context)
+    public LessonAssignmentsController(IMediator mediator, CharbaghDbContext context, ICurrentUser currentUser)
     {
         _mediator = mediator;
         _context = context;
+        _currentUser = currentUser;
     }
 
     [HttpPost]
@@ -64,6 +67,64 @@ public sealed class LessonAssignmentsController : ControllerBase
             await transaction.RollbackAsync(cancellationToken);
             return Conflict(new { message = exception.Message });
         }
+    }
+
+    [HttpGet("mine")]
+    public async Task<IActionResult> GetMine(CancellationToken cancellationToken)
+    {
+        if (_currentUser.UserId == Guid.Empty)
+            return Unauthorized();
+
+        var assignments = await _context.LessonAssignments
+            .AsNoTracking()
+            .Where(x => x.Student.UserId == _currentUser.UserId)
+            .OrderByDescending(x => x.StartDate)
+            .Select(x => new
+            {
+                x.Id,
+                x.StudentId,
+                StudentName = x.Student.User.FirstName + " " + x.Student.User.LastName,
+                x.BookId,
+                BookTitle = x.Book.Title,
+                x.TeacherId,
+                TeacherName = x.Teacher.User.FirstName + " " + x.Teacher.User.LastName,
+                x.InstrumentId,
+                InstrumentName = x.Instrument.Name,
+                x.StartDate,
+                x.EndDate,
+                x.SessionFee,
+                PaymentPlan = (int)x.PaymentPlan,
+                Status = (int)x.Status,
+                Sessions = x.LessonSessions
+                    .OrderBy(s => s.SessionDate)
+                    .Select(s => new
+                    {
+                        s.Id,
+                        s.SessionDate,
+                        s.StartTime,
+                        s.EndTime,
+                        s.DurationMinutes,
+                        Status = (int)s.Status,
+                        AttendanceStatus = s.Attendance == null ? (int?)null : (int)s.Attendance.Status
+                    }),
+                TeachingPlans = x.TeachingPlans
+                    .OrderBy(p => p.DisplayOrder)
+                    .Select(p => new
+                    {
+                        p.Id,
+                        p.DisplayOrder,
+                        p.StartDate,
+                        p.EndDate,
+                        Status = (int)p.Status,
+                        p.Objective,
+                        BookTitle = p.Book.Title,
+                        StartItemTitle = p.StartBookItem.Title,
+                        TargetItemTitle = p.TargetBookItem == null ? null : p.TargetBookItem.Title
+                    })
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(assignments);
     }
 
     [HttpGet]
