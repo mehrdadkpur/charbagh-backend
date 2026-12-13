@@ -7,5 +7,6 @@ public interface IJwtTokenGenerator
         Guid branchId,
         string mobile,
         string fullName,
-        string securityStamp);
+        string securityStamp,
+        Guid? userBranchRoleId = null);
 }
