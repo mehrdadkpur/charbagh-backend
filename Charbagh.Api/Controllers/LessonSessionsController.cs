@@ -1,5 +1,6 @@
 ﻿using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using Charbagh.Application.LessonSessions.Create;
 using Charbagh.Application.LessonSessions.GetById;
 using Charbagh.Application.LessonSessions.GetAll;
