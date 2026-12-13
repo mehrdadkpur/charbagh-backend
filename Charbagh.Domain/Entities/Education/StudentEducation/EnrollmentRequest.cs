@@ -16,10 +16,12 @@ public sealed class EnrollmentRequest : BaseEntity
     public string? ReviewNotes { get; private set; }
     public DateTime? ReviewedAt { get; private set; }
     public Guid? ReviewedByUserId { get; private set; }
+    public Guid? LessonAssignmentId { get; private set; }
 
     public Student Student { get; private set; } = null!;
     public Instrument Instrument { get; private set; } = null!;
     public Teacher? Teacher { get; private set; }
+    public LessonAssignment? LessonAssignment { get; private set; }
 
     private EnrollmentRequest() { }
 
@@ -60,6 +62,19 @@ public sealed class EnrollmentRequest : BaseEntity
         ReviewNotes = Normalize(reviewNotes, 1000);
         ReviewedAt = DateTime.UtcNow;
         ReviewedByUserId = reviewerId;
+        MarkAsUpdated();
+    }
+
+    public void LinkLessonAssignment(Guid lessonAssignmentId)
+    {
+        if (lessonAssignmentId == Guid.Empty)
+            throw new ArgumentException("Lesson assignment id is invalid.", nameof(lessonAssignmentId));
+        if (Status != EnrollmentRequestStatus.Approved)
+            throw new InvalidOperationException("Only approved enrollment requests can be linked to a lesson assignment.");
+        if (LessonAssignmentId.HasValue)
+            throw new InvalidOperationException("This enrollment request already has a lesson assignment.");
+
+        LessonAssignmentId = lessonAssignmentId;
         MarkAsUpdated();
     }
 
