@@ -40,7 +40,8 @@ public sealed class PermissionChecker : IPermissionChecker
         Guid branchId,
         string module,
         PermissionAction action,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? userBranchRoleId = null)
     {
         if (userId == Guid.Empty ||
             branchId == Guid.Empty ||
@@ -60,6 +61,7 @@ public sealed class PermissionChecker : IPermissionChecker
                     userBranchRole.UserBranch.Branch.IsActive &&
                     userBranchRole.IsActive &&
                     userBranchRole.Role.IsActive &&
+                    (!userBranchRoleId.HasValue || userBranchRole.Id == userBranchRoleId.Value) &&
                     userBranchRole.Role.RolePermissions.Any(
                         rolePermission =>
                             rolePermission.Permission.Module == module &&
