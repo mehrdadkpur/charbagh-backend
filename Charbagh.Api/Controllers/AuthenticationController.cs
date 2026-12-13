@@ -26,19 +26,22 @@ public sealed class AuthenticationController : ControllerBase
     private readonly CharbaghDbContext _context;
     private readonly IPasswordHasher _passwordHasher;
     private readonly IRegistrationOtpService _otpService;
+    private readonly IJwtTokenGenerator _jwtTokenGenerator;
 
     public AuthenticationController(
         ISender sender,
         ICurrentUser currentUser,
         CharbaghDbContext context,
         IPasswordHasher passwordHasher,
-        IRegistrationOtpService otpService)
+        IRegistrationOtpService otpService,
+        IJwtTokenGenerator jwtTokenGenerator)
     {
         _sender = sender;
         _currentUser = currentUser;
         _context = context;
         _passwordHasher = passwordHasher;
         _otpService = otpService;
+        _jwtTokenGenerator = jwtTokenGenerator;
     }
 
     [AllowAnonymous]
@@ -223,6 +226,93 @@ public sealed class AuthenticationController : ControllerBase
         return NoContent();
     }
 
+
+    [Authorize]
+    [HttpGet("contexts")]
+    public async Task<IActionResult> GetAvailableContexts(
+        CancellationToken cancellationToken)
+    {
+        var userId = _currentUser.UserId;
+        var contexts = await _context.UserBranches
+            .AsNoTracking()
+            .Where(userBranch =>
+                userBranch.UserId == userId &&
+                userBranch.IsActive &&
+                userBranch.User.Status == UserStatus.Active &&
+                userBranch.Branch.IsActive)
+            .SelectMany(
+                userBranch => userBranch.UserBranchRoles
+                    .Where(userBranchRole =>
+                        userBranchRole.IsActive &&
+                        userBranchRole.Role.IsActive)
+                    .Select(userBranchRole => new
+                    {
+                        branchId = userBranch.BranchId,
+                        branchName = userBranch.Branch.Name,
+                        userBranchRoleId = userBranchRole.Id,
+                        roleId = userBranchRole.RoleId,
+                        roleName = userBranchRole.Role.Name,
+                        isDefaultBranch = userBranch.IsDefault
+                    }))
+            .OrderByDescending(x => x.isDefaultBranch)
+            .ThenBy(x => x.branchName)
+            .ThenBy(x => x.roleName)
+            .ToListAsync(cancellationToken);
+
+        return Ok(contexts);
+    }
+
+    [Authorize]
+    [HttpPost("active-context")]
+    public async Task<IActionResult> SetActiveContext(
+        [FromBody] SetActiveContextRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (request.BranchId == Guid.Empty ||
+            request.UserBranchRoleId == Guid.Empty)
+            return BadRequest(new { message = "نقش یا شعبه انتخاب‌شده معتبر نیست." });
+
+        var userId = _currentUser.UserId;
+        var selected = await _context.UserBranchRoles
+            .AsNoTracking()
+            .Where(userBranchRole =>
+                userBranchRole.Id == request.UserBranchRoleId &&
+                userBranchRole.UserBranch.UserId == userId &&
+                userBranchRole.UserBranch.BranchId == request.BranchId &&
+                userBranchRole.IsActive &&
+                userBranchRole.Role.IsActive &&
+                userBranchRole.UserBranch.IsActive &&
+                userBranchRole.UserBranch.Branch.IsActive &&
+                userBranchRole.UserBranch.User.Status == UserStatus.Active)
+            .Select(userBranchRole => new
+            {
+                userBranchRole.Id,
+                userBranchRole.UserBranch.BranchId,
+                userBranchRole.UserBranch.User.Mobile,
+                userBranchRole.UserBranch.User.FullName,
+                userBranchRole.UserBranch.User.SecurityStamp
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (selected is null)
+            return NotFound(new { message = "این نقش در شعبه انتخاب‌شده برای حساب شما فعال نیست." });
+
+        var accessToken = _jwtTokenGenerator.GenerateToken(
+            userId,
+            selected.BranchId,
+            selected.Mobile,
+            selected.FullName,
+            selected.SecurityStamp,
+            selected.Id);
+
+        return Ok(new
+        {
+            accessToken,
+            branchId = selected.BranchId,
+            activeRoleId = selected.Id
+        });
+    }
+
     [HttpGet("current-branch")]
     public IActionResult GetCurrentBranch(
         [FromServices] ICurrentBranch currentBranch)
@@ -269,3 +359,5 @@ public sealed record VerifyRegistrationRequest(
     string? Email,
     DateOnly? BirthDate,
     string? Address);
+
+public sealed record SetActiveContextRequest(Guid BranchId, Guid UserBranchRoleId);
