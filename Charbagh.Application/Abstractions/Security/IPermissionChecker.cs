@@ -12,5 +12,6 @@ public interface IPermissionChecker
         Guid branchId,
         string module,
         PermissionAction action,
-        CancellationToken cancellationToken);
+        CancellationToken cancellationToken,
+        Guid? userBranchRoleId = null);
 }
