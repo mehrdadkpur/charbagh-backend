@@ -149,6 +149,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
                 x.PreferredSchedule,
                 x.Notes,
                 x.Status,
+                x.LessonAssignmentId,
                 x.ReviewNotes,
                 x.CreatedAt,
                 x.ReviewedAt,
@@ -180,6 +181,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
                 x.PreferredSchedule,
                 x.Notes,
                 x.Status,
+                x.LessonAssignmentId,
                 x.ReviewNotes,
                 x.CreatedAt,
                 x.ReviewedAt
