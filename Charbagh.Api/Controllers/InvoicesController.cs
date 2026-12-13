@@ -6,6 +6,9 @@ using Charbagh.Application.Invoices.GetAll;
 using Charbagh.Application.Invoices.GetById;
 using Charbagh.Application.Invoices.GetByStudentId;
 using Charbagh.Application.Invoices.Update;
+using Charbagh.Application.Abstractions.Security;
+using Charbagh.Infrastructure.Persistence.Context;
+using Microsoft.EntityFrameworkCore;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
@@ -16,10 +19,14 @@ namespace Charbagh.Api.Controllers;
 public sealed class InvoicesController : ControllerBase
 {
     private readonly IMediator _mediator;
+    private readonly CharbaghDbContext _context;
+    private readonly ICurrentUser _currentUser;
 
-    public InvoicesController(IMediator mediator)
+    public InvoicesController(IMediator mediator, CharbaghDbContext context, ICurrentUser currentUser)
     {
         _mediator = mediator;
+        _context = context;
+        _currentUser = currentUser;
     }
 
     [HttpPost]
@@ -28,6 +35,51 @@ public sealed class InvoicesController : ControllerBase
         var result = await _mediator.Send(command, cancellationToken);
 
         return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
+    }
+
+    [HttpGet("mine")]
+    public async Task<IActionResult> GetMine(CancellationToken cancellationToken)
+    {
+        if (_currentUser.UserId == Guid.Empty)
+            return Unauthorized();
+
+        var invoices = await _context.Invoices
+            .AsNoTracking()
+            .Where(x => x.Student.UserId == _currentUser.UserId)
+            .OrderByDescending(x => x.InvoiceDate)
+            .Select(x => new
+            {
+                x.Id,
+                x.InvoiceDate,
+                x.Subtotal,
+                x.DiscountAmount,
+                x.TotalAmount,
+                x.PaidAmount,
+                x.RemainingAmount,
+                Status = (int)x.Status,
+                x.Description,
+                Items = x.Items.Select(item => new
+                {
+                    item.Id,
+                    item.Description,
+                    item.UnitPrice,
+                    item.Quantity,
+                    item.TotalAmount
+                }),
+                Payments = x.Payments
+                    .OrderByDescending(payment => payment.PaymentDate)
+                    .Select(payment => new
+                    {
+                        payment.Id,
+                        payment.Amount,
+                        payment.PaymentDate,
+                        PaymentMethod = payment.PaymentMethod.Name,
+                        payment.ReferenceNumber
+                    })
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(invoices);
     }
 
     [HttpGet]
