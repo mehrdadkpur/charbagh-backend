@@ -62,7 +62,9 @@ public sealed class CurrentPermissionsService : ICurrentPermissionsService
         if (!hasActiveMembership)
             return null;
 
-        var permissions = await _context.UserBranchRoles
+        var activeUserBranchRoleId = _currentUser.UserBranchRoleId;
+
+        var permissionsQuery = _context.UserBranchRoles
             .AsNoTracking()
             .Where(userBranchRole =>
                 userBranchRole.UserBranch.UserId == userId &&
@@ -70,7 +72,17 @@ public sealed class CurrentPermissionsService : ICurrentPermissionsService
                 userBranchRole.UserBranch.IsActive &&
                 userBranchRole.UserBranch.Branch.IsActive &&
                 userBranchRole.IsActive &&
-                userBranchRole.Role.IsActive)
+                userBranchRole.Role.IsActive);
+
+        // A selected role in the JWT must be the only source of permissions.
+        // Keep the legacy aggregate behavior only for tokens without this claim.
+        if (activeUserBranchRoleId.HasValue)
+        {
+            permissionsQuery = permissionsQuery.Where(userBranchRole =>
+                userBranchRole.Id == activeUserBranchRoleId.Value);
+        }
+
+        var permissions = await permissionsQuery
             .SelectMany(userBranchRole =>
                 userBranchRole.Role.RolePermissions)
             .Select(rolePermission => new
