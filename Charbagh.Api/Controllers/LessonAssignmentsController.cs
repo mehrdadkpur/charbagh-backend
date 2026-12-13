@@ -12,6 +12,7 @@ using Charbagh.Application.LessonAssignments.Resume;
 using Charbagh.Application.LessonAssignments.GetByStudentId;
 using Charbagh.Application.LessonAssignments.Update;
 using Charbagh.Application.Abstractions.Security;
+using Charbagh.Domain.Entities.Finance;
 
 namespace Charbagh.Api.Controllers;
 
@@ -68,6 +69,122 @@ public sealed class LessonAssignmentsController : ControllerBase
             await transaction.RollbackAsync(cancellationToken);
             return Conflict(new { message = exception.Message });
         }
+    }
+
+    [HttpPost("{id:guid}/billing-invoices")]
+    public async Task<IActionResult> CreateBillingInvoice(
+        Guid id,
+        [FromBody] CreateLessonBillingInvoiceRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (request.SessionIds is null || request.SessionIds.Count == 0 ||
+            request.SessionIds.Any(x => x == Guid.Empty) ||
+            request.SessionIds.Distinct().Count() != request.SessionIds.Count)
+            return BadRequest(new { message = "حداقل یک جلسه معتبر و بدون تکرار انتخاب کنید." });
+
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+
+        var assignment = await _context.LessonAssignments
+            .Include(x => x.LessonSessions)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+        if (assignment is null)
+            return NotFound(new { message = "تخصیص آموزشی پیدا نشد." });
+
+        if (assignment.PaymentPlan == PaymentPlanType.PerSession)
+            return Conflict(new { message = "برای طرح پرداخت هر جلسه، فاکتور پس از برگزاری جلسه به‌صورت خودکار صادر می‌شود." });
+
+        if (assignment.SessionFee <= 0)
+            return Conflict(new { message = "هزینه هر جلسه باید قبل از صدور فاکتور بیشتر از صفر باشد." });
+
+        var selectedIds = request.SessionIds.ToHashSet();
+        var selectedSessions = assignment.LessonSessions
+            .Where(x => selectedIds.Contains(x.Id))
+            .ToList();
+
+        if (selectedSessions.Count != selectedIds.Count)
+            return BadRequest(new { message = "یک یا چند جلسه به این تخصیص آموزشی تعلق ندارند." });
+
+        if (selectedSessions.Any(x => x.Status != LessonSessionStatus.Scheduled))
+            return Conflict(new { message = "فقط جلسات برنامه‌ریزی‌شده و برگزارنشده قابل صدور فاکتور هستند." });
+
+        var existingDescriptions = await _context.Invoices
+            .AsNoTracking()
+            .Where(x => x.StudentId == assignment.StudentId &&
+                        x.Description != null &&
+                        x.Description.Contains("CB-SESSIONS:"))
+            .Select(x => x.Description!)
+            .ToListAsync(cancellationToken);
+
+        var alreadyBilled = selectedIds.Any(sessionId =>
+            existingDescriptions.Any(description =>
+                description.Contains("CB-SESSIONS:") &&
+                description.Contains(sessionId.ToString("D"), StringComparison.OrdinalIgnoreCase)));
+
+        if (alreadyBilled)
+            return Conflict(new { message = "حداقل یکی از جلسات انتخاب‌شده قبلاً در فاکتور دیگری محاسبه شده است." });
+
+        if (assignment.PaymentPlan == PaymentPlanType.Prepaid)
+        {
+            var allPendingSessionIds = assignment.LessonSessions
+                .Where(x => x.Status == LessonSessionStatus.Scheduled)
+                .Select(x => x.Id)
+                .ToHashSet();
+
+            if (!allPendingSessionIds.SetEquals(selectedIds))
+                return Conflict(new { message = "برای پیش‌پرداخت باید تمام جلسات برنامه‌ریزی‌شده و فاکتورنشده این تخصیص انتخاب شوند." });
+        }
+
+        if (assignment.PaymentPlan == PaymentPlanType.Monthly)
+        {
+            var months = selectedSessions.Select(x => x.SessionDate.ToString("yyyy-MM")).Distinct().ToList();
+            if (months.Count != 1)
+                return BadRequest(new { message = "در فاکتور ماهانه، جلسات باید متعلق به یک ماه باشند." });
+
+            var month = months[0];
+            var allMonthSessionIds = assignment.LessonSessions
+                .Where(x => x.Status == LessonSessionStatus.Scheduled &&
+                            x.SessionDate.ToString("yyyy-MM") == month)
+                .Select(x => x.Id)
+                .ToHashSet();
+
+            if (!allMonthSessionIds.SetEquals(selectedIds))
+                return Conflict(new { message = "برای فاکتور ماهانه باید تمام جلسات برنامه‌ریزی‌شده و فاکتورنشده همان ماه انتخاب شوند." });
+        }
+
+        var marker = "CB-SESSIONS:" + string.Join(",", selectedIds.OrderBy(x => x).Select(x => x.ToString("D")));
+        var invoice = Invoice.Create(
+            assignment.StudentId,
+            DateTime.UtcNow,
+            "شهریه آموزشی | " + marker);
+
+        var item = InvoiceItem.Create(
+            invoice.Id,
+            null,
+            InvoiceItemType.Other,
+            $"شهریه {selectedSessions.Count} جلسه آموزشی",
+            assignment.SessionFee,
+            selectedSessions.Count);
+
+        invoice.AddItem(item);
+        invoice.Confirm();
+        await _context.Invoices.AddAsync(invoice, cancellationToken);
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return CreatedAtAction(
+            nameof(GetById),
+            new { id = invoice.Id },
+            new
+            {
+                invoice.Id,
+                invoice.InvoiceDate,
+                invoice.Subtotal,
+                invoice.TotalAmount,
+                invoice.Status,
+                SessionCount = selectedSessions.Count,
+                SessionFee = assignment.SessionFee
+            });
     }
 
     [Authorize]
@@ -183,3 +300,4 @@ public sealed class LessonAssignmentsController : ControllerBase
         return Ok(result);
     }
 }
+public sealed record CreateLessonBillingInvoiceRequest(IReadOnlyList<Guid> SessionIds);
