@@ -20,7 +20,8 @@ public sealed class JwtTokenGenerator : IJwtTokenGenerator
         Guid branchId,
         string mobile,
         string fullName,
-        string securityStamp)
+        string securityStamp,
+        Guid? userBranchRoleId = null)
     {
         var claims = new List<Claim>
         {
@@ -30,6 +31,9 @@ public sealed class JwtTokenGenerator : IJwtTokenGenerator
             new("security_stamp", securityStamp),
             new("branch_id", branchId.ToString())
         };
+
+        if (userBranchRoleId.HasValue)
+            claims.Add(new Claim("user_branch_role_id", userBranchRoleId.Value.ToString()));
 
         var key = new SymmetricSecurityKey(
             Encoding.UTF8.GetBytes(_settings.SecretKey));
