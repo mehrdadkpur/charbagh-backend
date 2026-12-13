@@ -12,6 +12,7 @@ namespace Charbagh.Application.LessonAssignments.Create
         DateOnly StartDate,
         decimal SessionFee,
         PaymentPlanType PaymentPlan,
-        string? Notes
+        string? Notes,
+        Guid? EnrollmentRequestId = null
         ) :IRequest<LessonAssignmentDto>;
 }
