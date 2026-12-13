@@ -34,13 +34,19 @@ public sealed class PermissionAuthorizationHandler
         if (!_currentBranch.HasBranch)
             return;
 
+        Guid? selectedRoleId = null;
+        var selectedRoleClaim = context.User.FindFirst("user_branch_role_id")?.Value;
+        if (Guid.TryParse(selectedRoleClaim, out var parsedRoleId))
+            selectedRoleId = parsedRoleId;
+
         var hasPermission =
             await _permissionChecker.HasPermissionAsync(
                 _currentUser.UserId,
                 _currentBranch.BranchId,
                 requirement.Module,
                 requirement.Action,
-                CancellationToken.None);
+                CancellationToken.None,
+                selectedRoleId);
 
         if (hasPermission)
             context.Succeed(requirement);
