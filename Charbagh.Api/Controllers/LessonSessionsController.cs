@@ -58,6 +58,7 @@ public sealed class LessonSessionsController : ControllerBase
             return Ok(result);
         }
 
+    [Authorize]
     [HttpPatch("{id:guid}/complete")]
     public async Task<IActionResult> Complete(Guid id, CancellationToken cancellationToken)
     {
