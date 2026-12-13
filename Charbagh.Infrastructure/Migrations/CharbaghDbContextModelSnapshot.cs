@@ -683,6 +683,7 @@ namespace Charbagh.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
                     b.Property<string>("ExperienceLevel").HasMaxLength(40).HasColumnType("nvarchar(40)");
                     b.Property<Guid>("InstrumentId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("LessonAssignmentId").HasColumnType("uniqueidentifier");
                     b.Property<string>("Notes").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
                     b.Property<string>("PreferredSchedule").HasMaxLength(300).HasColumnType("nvarchar(300)");
                     b.Property<Guid?>("ReviewedByUserId").HasColumnType("uniqueidentifier");
@@ -694,6 +695,7 @@ namespace Charbagh.Infrastructure.Migrations
                     b.Property<DateTime?>("UpdatedAt").HasColumnType("datetime2");
                     b.HasKey("Id");
                     b.HasIndex("InstrumentId");
+                    b.HasIndex("LessonAssignmentId").IsUnique().HasFilter("[LessonAssignmentId] IS NOT NULL");
                     b.HasIndex("StudentId", "InstrumentId")
                         .IsUnique()
                         .HasFilter("[Status] IN (1, 2, 3)");
@@ -2287,6 +2289,10 @@ namespace Charbagh.Infrastructure.Migrations
 
             modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.EnrollmentRequest", b =>
                 {
+                    b.HasOne("Charbagh.Domain.Entities.Education.StudentEducation.LessonAssignment", "LessonAssignment")
+                        .WithOne()
+                        .HasForeignKey("Charbagh.Domain.Entities.Education.StudentEducation.EnrollmentRequest", "LessonAssignmentId")
+                        .OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("Charbagh.Domain.Entities.Education.EducationCatalog.Instrument", "Instrument")
                         .WithMany()
                         .HasForeignKey("InstrumentId")
@@ -2302,6 +2308,7 @@ namespace Charbagh.Infrastructure.Migrations
                         .HasForeignKey("TeacherId")
                         .OnDelete(DeleteBehavior.Restrict);
                     b.Navigation("Instrument");
+                    b.Navigation("LessonAssignment");
                     b.Navigation("Student");
                     b.Navigation("Teacher");
                 });
