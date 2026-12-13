@@ -9,6 +9,9 @@ using Charbagh.Application.LessonSessions.Complete;
 using Charbagh.Application.LessonSessions.Cancel;
 using Charbagh.Application.LessonSessions.StudentAbsent;
 using Charbagh.Application.LessonSessions.TeacherAbsent;
+using Charbagh.Infrastructure.Persistence.Context;
+using Charbagh.Domain.Entities.Finance;
+using Microsoft.EntityFrameworkCore;
 
 namespace Charbagh.Api.Controllers;
 
@@ -17,10 +20,12 @@ namespace Charbagh.Api.Controllers;
 public sealed class LessonSessionsController : ControllerBase
 {
     private readonly IMediator _mediator;
+    private readonly CharbaghDbContext _context;
 
-    public LessonSessionsController(IMediator mediator)
+    public LessonSessionsController(IMediator mediator, CharbaghDbContext context)
     {
         _mediator = mediator;
+        _context = context;
     }
 
     [HttpPost]
@@ -54,9 +59,54 @@ public sealed class LessonSessionsController : ControllerBase
         }
 
     [HttpPatch("{id:guid}/complete")]
-    public async Task<IActionResult> Complete(Guid id  , CancellationToken cancellationToken)
+    public async Task<IActionResult> Complete(Guid id, CancellationToken cancellationToken)
     {
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+
         var result = await _mediator.Send(new SetTeachingLessonSessionCommand(id), cancellationToken);
+
+        var session = await _context.LessonSessions
+            .Include(x => x.LessonAssignment)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+        if (session is null)
+            return NotFound();
+
+        var assignment = session.LessonAssignment;
+        if (assignment.PaymentPlan == PaymentPlanType.PerSession)
+        {
+            if (assignment.SessionFee <= 0)
+                return Conflict(new { message = "هزینه هر جلسه برای این تخصیص تعیین نشده است؛ فاکتور صادر نشد." });
+
+            var marker = "CB-SESSION:" + session.Id.ToString("D");
+            var alreadyExists = await _context.Invoices
+                .AnyAsync(x => x.StudentId == assignment.StudentId &&
+                               x.Description != null &&
+                               x.Description.Contains(marker), cancellationToken);
+
+            if (!alreadyExists)
+            {
+                var invoice = Invoice.Create(
+                    assignment.StudentId,
+                    DateTime.UtcNow,
+                    "شهریه جلسه آموزشی | " + marker);
+
+                var item = InvoiceItem.Create(
+                    invoice.Id,
+                    null,
+                    InvoiceItemType.Other,
+                    "هزینه یک جلسه آموزشی",
+                    assignment.SessionFee,
+                    1);
+
+                invoice.AddItem(item);
+                invoice.Confirm();
+                await _context.Invoices.AddAsync(invoice, cancellationToken);
+                await _context.SaveChangesAsync(cancellationToken);
+            }
+        }
+
+        await transaction.CommitAsync(cancellationToken);
         return Ok(result);
     }
 
