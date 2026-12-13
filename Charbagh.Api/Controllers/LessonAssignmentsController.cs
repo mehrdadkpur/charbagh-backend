@@ -2,6 +2,7 @@
 using Charbagh.Infrastructure.Persistence.Context;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using Charbagh.Application.LessonAssignments.Create;
 using Charbagh.Application.LessonAssignments.GetAll;
 using Charbagh.Application.LessonAssignments.GetById;
@@ -69,6 +70,7 @@ public sealed class LessonAssignmentsController : ControllerBase
         }
     }
 
+    [Authorize]
     [HttpGet("mine")]
     public async Task<IActionResult> GetMine(CancellationToken cancellationToken)
     {
