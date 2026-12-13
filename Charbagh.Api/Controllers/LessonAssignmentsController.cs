@@ -71,6 +71,50 @@ public sealed class LessonAssignmentsController : ControllerBase
         }
     }
 
+    [HttpGet("{id:guid}/billing-sessions")]
+    public async Task<IActionResult> GetBillingSessions(Guid id, CancellationToken cancellationToken)
+    {
+        var assignment = await _context.LessonAssignments
+            .AsNoTracking()
+            .Include(x => x.LessonSessions)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+        if (assignment is null)
+            return NotFound(new { message = "تخصیص آموزشی پیدا نشد." });
+
+        var descriptions = await _context.Invoices
+            .AsNoTracking()
+            .Where(x => x.StudentId == assignment.StudentId &&
+                        x.Description != null &&
+                        x.Description.Contains("CB-SESSIONS:"))
+            .Select(x => x.Description!)
+            .ToListAsync(cancellationToken);
+
+        var billedSessionIds = new HashSet<Guid>();
+        foreach (var description in descriptions)
+        {
+            var markerIndex = description.IndexOf("CB-SESSIONS:", StringComparison.Ordinal);
+            if (markerIndex < 0) continue;
+            var payload = description[(markerIndex + "CB-SESSIONS:".Length)..];
+            foreach (var rawId in payload.Split(','))
+                if (Guid.TryParse(rawId.Trim(), out var sessionId))
+                    billedSessionIds.Add(sessionId);
+        }
+
+        return Ok(assignment.LessonSessions
+            .OrderBy(x => x.SessionDate)
+            .Select(x => new
+            {
+                x.Id,
+                x.SessionDate,
+                x.StartTime,
+                x.EndTime,
+                x.DurationMinutes,
+                Status = (int)x.Status,
+                IsBilled = billedSessionIds.Contains(x.Id)
+            }));
+    }
+
     [HttpPost("{id:guid}/billing-invoices")]
     public async Task<IActionResult> CreateBillingInvoice(
         Guid id,
@@ -116,18 +160,24 @@ public sealed class LessonAssignmentsController : ControllerBase
             .Select(x => x.Description!)
             .ToListAsync(cancellationToken);
 
-        var alreadyBilled = selectedIds.Any(sessionId =>
-            existingDescriptions.Any(description =>
-                description.Contains("CB-SESSIONS:") &&
-                description.Contains(sessionId.ToString("D"), StringComparison.OrdinalIgnoreCase)));
+        var billedSessionIds = new HashSet<Guid>();
+        foreach (var description in existingDescriptions)
+        {
+            var markerIndex = description.IndexOf("CB-SESSIONS:", StringComparison.Ordinal);
+            if (markerIndex < 0) continue;
+            var payload = description[(markerIndex + "CB-SESSIONS:".Length)..];
+            foreach (var rawId in payload.Split(','))
+                if (Guid.TryParse(rawId.Trim(), out var sessionId))
+                    billedSessionIds.Add(sessionId);
+        }
 
-        if (alreadyBilled)
+        if (selectedIds.Any(billedSessionIds.Contains))
             return Conflict(new { message = "حداقل یکی از جلسات انتخاب‌شده قبلاً در فاکتور دیگری محاسبه شده است." });
 
         if (assignment.PaymentPlan == PaymentPlanType.Prepaid)
         {
             var allPendingSessionIds = assignment.LessonSessions
-                .Where(x => x.Status == LessonSessionStatus.Scheduled)
+                .Where(x => x.Status == LessonSessionStatus.Scheduled && !billedSessionIds.Contains(x.Id))
                 .Select(x => x.Id)
                 .ToHashSet();
 
@@ -144,7 +194,8 @@ public sealed class LessonAssignmentsController : ControllerBase
             var month = months[0];
             var allMonthSessionIds = assignment.LessonSessions
                 .Where(x => x.Status == LessonSessionStatus.Scheduled &&
-                            x.SessionDate.ToString("yyyy-MM") == month)
+                            x.SessionDate.ToString("yyyy-MM") == month &&
+                            !billedSessionIds.Contains(x.Id))
                 .Select(x => x.Id)
                 .ToHashSet();
 
