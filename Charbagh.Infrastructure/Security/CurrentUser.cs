@@ -13,6 +13,15 @@ public sealed class CurrentUser : ICurrentUser
         _httpContextAccessor = httpContextAccessor;
     }
 
+    public Guid? UserBranchRoleId
+    {
+        get
+        {
+            var value = _httpContextAccessor.HttpContext?.User.FindFirst("user_branch_role_id")?.Value;
+            return Guid.TryParse(value, out var roleId) ? roleId : null;
+        }
+    }
+
     public bool IsAuthenticated =>
         _httpContextAccessor.HttpContext?
             .User
