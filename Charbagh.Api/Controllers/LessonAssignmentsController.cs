@@ -1,4 +1,5 @@
 ﻿using MediatR;
+using System.Data;
 using Charbagh.Infrastructure.Persistence.Context;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc;
@@ -112,6 +113,7 @@ public sealed class LessonAssignmentsController : ControllerBase
                 x.EndTime,
                 x.DurationMinutes,
                 Status = (int)x.Status,
+                MonthKey = x.SessionDate.ToString("yyyy-MM"),
                 IsBilled = billedSessionIds.Contains(x.Id)
             }));
     }
@@ -128,7 +130,9 @@ public sealed class LessonAssignmentsController : ControllerBase
             request.SessionIds.Distinct().Count() != request.SessionIds.Count)
             return BadRequest(new { message = "حداقل یک جلسه معتبر و بدون تکرار انتخاب کنید." });
 
-        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = await _context.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable,
+            cancellationToken);
 
         var assignment = await _context.LessonAssignments
             .Include(x => x.LessonSessions)
@@ -203,6 +207,22 @@ public sealed class LessonAssignmentsController : ControllerBase
 
             if (!allMonthSessionIds.SetEquals(selectedIds))
                 return Conflict(new { message = "برای فاکتور ماهانه باید تمام جلسات برنامه‌ریزی‌شده و فاکتورنشده همان ماه انتخاب شوند." });
+        }
+
+        if (assignment.PaymentPlan == PaymentPlanType.Package)
+        {
+            var packageSize = assignment.PackageSessionCount;
+            if (!packageSize.HasValue || packageSize.Value <= 0)
+                return Conflict(new { message = "تعداد جلسات بسته در تنظیمات تخصیص آموزشی مشخص نشده است." });
+
+            if (selectedIds.Count != packageSize.Value)
+                return Conflict(new { message = $"هر فاکتور بسته‌ای باید دقیقاً شامل {packageSize.Value} جلسه باشد." });
+
+            var pendingSessionsCount = assignment.LessonSessions.Count(x =>
+                x.Status == LessonSessionStatus.Scheduled && !billedSessionIds.Contains(x.Id));
+
+            if (pendingSessionsCount < packageSize.Value)
+                return Conflict(new { message = $"برای صدور بسته کامل، حداقل {packageSize.Value} جلسه برنامه‌ریزی‌شده و فاکتورنشده لازم است." });
         }
 
         var marker = "CB-SESSIONS:" + string.Join(",", selectedIds.OrderBy(x => x).Select(x => x.ToString("D")));
