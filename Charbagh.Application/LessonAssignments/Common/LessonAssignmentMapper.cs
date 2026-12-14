@@ -17,6 +17,7 @@ namespace Charbagh.Application.LessonAssignments.Common
                 lessonAssignment.EndDate,
                 lessonAssignment.SessionFee,
                 lessonAssignment.PaymentPlan,
+                lessonAssignment.PackageSessionCount,
                 lessonAssignment.Notes,
                 lessonAssignment.Status
                 );
