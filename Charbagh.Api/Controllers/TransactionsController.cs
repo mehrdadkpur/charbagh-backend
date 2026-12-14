@@ -1,4 +1,9 @@
-﻿using Charbagh.Application.Transactions.Cancel;
+﻿using Charbagh.Api.Authorization;
+using Charbagh.Domain.Enums;
+using Charbagh.Infrastructure.Persistence.Context;
+using Microsoft.EntityFrameworkCore;
+using System.Data;
+using Charbagh.Application.Transactions.Cancel;
 using Charbagh.Application.Transactions.Create;
 using Charbagh.Application.Transactions.GetAll;
 using Charbagh.Application.Transactions.GetById;
@@ -15,20 +20,23 @@ namespace Charbagh.Api.Controllers;
 public sealed class TransactionsController : ControllerBase
 {
     private readonly ISender _sender;
+    private readonly CharbaghDbContext _context;
 
-    public TransactionsController(ISender sender)
+    public TransactionsController(ISender sender, CharbaghDbContext context)
     {
         _sender = sender;
+        _context = context;
     }
 
+    [HasPermission("Transactions", PermissionAction.Create)]
     [HttpPost]
     public async Task<IActionResult> Create(
         CreateTransactionCommand command,
         CancellationToken cancellationToken)
     {
-        var result = await _sender.Send(
-            command,
-            cancellationToken);
+        await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var result = await _sender.Send(command, cancellationToken);
+        await dbTransaction.CommitAsync(cancellationToken);
 
         return CreatedAtAction(
             nameof(GetById),
@@ -36,6 +44,7 @@ public sealed class TransactionsController : ControllerBase
             result);
     }
 
+    [HasPermission("Transactions", PermissionAction.View)]
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(
         Guid id,
@@ -48,6 +57,7 @@ public sealed class TransactionsController : ControllerBase
         return Ok(result);
     }
 
+    [HasPermission("Transactions", PermissionAction.View)]
     [HttpGet]
     public async Task<IActionResult> GetAll(
         CancellationToken cancellationToken)
@@ -59,6 +69,7 @@ public sealed class TransactionsController : ControllerBase
         return Ok(result);
     }
 
+    [HasPermission("Transactions", PermissionAction.View)]
     [HttpGet("payment/{paymentId:guid}")]
     public async Task<IActionResult> GetByPayment(
         Guid paymentId,
@@ -71,18 +82,20 @@ public sealed class TransactionsController : ControllerBase
         return Ok(result);
     }
 
+    [HasPermission("Transactions", PermissionAction.Update)]
     [HttpPatch("{id:guid}/successful")]
     public async Task<IActionResult> MarkSuccessful(
         Guid id,
         CancellationToken cancellationToken)
     {
-        var result = await _sender.Send(
-            new MarkTransactionSuccessfulCommand(id),
-            cancellationToken);
+        await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var result = await _sender.Send(new MarkTransactionSuccessfulCommand(id), cancellationToken);
+        await dbTransaction.CommitAsync(cancellationToken);
 
         return Ok(result);
     }
 
+    [HasPermission("Transactions", PermissionAction.Update)]
     [HttpPatch("{id:guid}/failed")]
     public async Task<IActionResult> MarkFailed(
         Guid id,
@@ -98,6 +111,7 @@ public sealed class TransactionsController : ControllerBase
         return Ok(result);
     }
 
+    [HasPermission("Transactions", PermissionAction.Update)]
     [HttpPatch("{id:guid}/cancel")]
     public async Task<IActionResult> Cancel(
         Guid id,
