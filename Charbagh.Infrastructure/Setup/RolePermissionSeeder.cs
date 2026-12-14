@@ -12,7 +12,7 @@ public sealed class RolePermissionSeeder
             ["BranchManager"] = ["Users", "Branches", "UserBranches", "Teachers", "Students", "EnrollmentRequests", "Parents", "Staff", "StudentParents", "TeacherInstruments", "InstrumentCategories", "Instruments", "Books", "BookItems", "LessonAssignments", "TeachingPlans", "LessonSessions", "LessonContents", "Attendance", "PracticeAssignments", "Evaluations", "EducationServices", "ServicePrices", "Invoices", "InvoiceItems", "Payments", "PaymentMethods", "Transactions", "Discounts", "DiscountTypes", "Contacts", "Reports"],
             ["EducationManager"] = ["Teachers", "Students", "EnrollmentRequests", "Parents", "StudentParents", "TeacherInstruments", "InstrumentCategories", "Instruments", "Books", "BookItems", "LessonAssignments", "TeachingPlans", "LessonSessions", "LessonContents", "Attendance", "PracticeAssignments", "Evaluations", "Invoices"],
             ["Teacher"] = ["Teachers", "Students", "LessonAssignments", "TeachingPlans", "LessonSessions", "LessonContents", "Attendance", "PracticeAssignments", "Evaluations"],
-            ["Student"] = ["EnrollmentRequests", "LessonAssignments", "Invoices"],
+            ["Student"] = [],
             ["Accountant"] = ["EducationServices", "ServicePrices", "Invoices", "InvoiceItems", "Payments", "PaymentMethods", "Transactions", "Discounts", "DiscountTypes", "Reports"],
             ["Receptionist"] = ["Users", "Students", "Parents", "StudentParents", "EnrollmentRequests", "Teachers", "Instruments", "LessonAssignments"],
             ["ContentManager"] = ["Blogs", "Banners", "Comments", "Categories", "Tags", "Galleries", "GalleryItems", "Reports"]
@@ -51,11 +51,10 @@ public sealed class RolePermissionSeeder
         var action = permission.Action;
         var module = permission.Module;
 
+        // Student-owned endpoints use [Authorize] and enforce ownership by the current user.
+        // Do not grant branch-wide View permissions that would expose other students' records.
         if (roleName.Equals("Student", StringComparison.OrdinalIgnoreCase))
-            return permission.Name is "enrollment-requests.view"
-                or "enrollment-requests.create"
-                or "lesson-assignments.view"
-                or "invoices.view";
+            return false;
 
         if (roleName.Equals("Teacher", StringComparison.OrdinalIgnoreCase))
         {
