@@ -29,8 +29,6 @@ public sealed class RoleSeeder
         {
             if (byName.TryGetValue(definition.Name, out var role))
             {
-                if (!role.IsSystem)
-                    throw new InvalidOperationException($"The reserved role '{definition.Name}' exists but is not a system role.");
                 if (!role.IsActive) role.Activate();
                 continue;
             }
