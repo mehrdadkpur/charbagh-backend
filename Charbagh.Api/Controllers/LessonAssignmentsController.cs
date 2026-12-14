@@ -103,7 +103,15 @@ public sealed class LessonAssignmentsController : ControllerBase
                     billedSessionIds.Add(sessionId);
         }
 
-        return Ok(assignment.LessonSessions
+        var studentInvoices = await _context.Invoices
+            .AsNoTracking()
+            .Where(x => x.StudentId == assignment.StudentId &&
+                        x.Status != InvoiceStatus.Cancelled)
+            .Include(x => x.Items)
+            .Include(x => x.Discount)
+            .ToListAsync(cancellationToken);
+
+        var sessions = assignment.LessonSessions
             .OrderBy(x => x.SessionDate)
             .Select(x => new
             {
@@ -115,7 +123,15 @@ public sealed class LessonAssignmentsController : ControllerBase
                 Status = (int)x.Status,
                 MonthKey = x.SessionDate.ToString("yyyy-MM"),
                 IsBilled = billedSessionIds.Contains(x.Id)
-            }));
+            })
+            .ToList();
+
+        return Ok(new
+        {
+            Sessions = sessions,
+            PreviousPaidAmount = studentInvoices.Sum(x => x.PaidAmount),
+            OutstandingBalance = studentInvoices.Sum(x => Math.Max(0m, x.RemainingAmount))
+        });
     }
 
     [Authorize]
