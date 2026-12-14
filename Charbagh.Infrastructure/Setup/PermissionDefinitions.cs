@@ -68,6 +68,7 @@ internal static class PermissionDefinitions
 
         // Student enrollment requests
         new("EnrollmentRequests", "enrollment-requests.view", PermissionAction.View, "مشاهده درخواست‌های ثبت‌نام"),
+        new("EnrollmentRequests", "enrollment-requests.create", PermissionAction.Create, "ثبت درخواست ثبت‌نام"),
         new("EnrollmentRequests", "enrollment-requests.approve", PermissionAction.Approve, "بررسی و تعیین وضعیت درخواست ثبت‌نام"),
 
         // People - Parents
