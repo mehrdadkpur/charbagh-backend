@@ -41,5 +41,8 @@ public sealed class LessonAssignmentConfiguration
 
         builder.Property(x => x.SessionFee)
             .HasPrecision(18, 2);
+
+        builder.Property(x => x.PackageSessionCount)
+            .IsRequired(false);
     }
 }
