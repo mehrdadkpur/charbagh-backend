@@ -225,9 +225,9 @@ await services.GetRequiredService<NationalitySeeder>().SeedAsync();
 
 await services.GetRequiredService<RoleSeeder>().SeedAsync();
 
-await services.GetRequiredService<RolePermissionSeeder>().SeedAsync();
-
 await services.GetRequiredService<StudentRoleSeeder>().SeedAsync();
+
+await services.GetRequiredService<RolePermissionSeeder>().SeedAsync();
 
 if (args.Contains("--bootstrap-admin", StringComparer.OrdinalIgnoreCase))
 {
