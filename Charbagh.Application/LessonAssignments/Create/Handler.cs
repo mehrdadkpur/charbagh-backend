@@ -34,7 +34,8 @@ namespace Charbagh.Application.LessonAssignments.Create
                 request.StartDate,
                 request.SessionFee,
                 request.PaymentPlan,
-                request.Notes
+                request.Notes,
+                request.PackageSessionCount
                 );
 
             await _lessonAssignmentRepository.AddAsync(lessonAssignment, cancellationToken);
