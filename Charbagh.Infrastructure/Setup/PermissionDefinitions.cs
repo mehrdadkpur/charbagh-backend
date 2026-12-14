@@ -25,6 +25,7 @@ internal static class PermissionDefinitions
         new("Roles", "roles.create", PermissionAction.Create, "ایجاد نقش"),
         new("Roles", "roles.update", PermissionAction.Update, "ویرایش نقش‌ها"),
         new("Roles", "roles.delete", PermissionAction.Delete, "حذف نقش‌ها"),
+        new("Roles", "roles.manage", PermissionAction.Manage, "مدیریت و تخصیص دسترسی نقش‌ها"),
 
         // Identity - Permissions
         new("Permissions", "permissions.view", PermissionAction.View, "مشاهده مجوزها"),
@@ -68,6 +69,7 @@ internal static class PermissionDefinitions
 
         // Student enrollment requests
         new("EnrollmentRequests", "enrollment-requests.view", PermissionAction.View, "مشاهده درخواست‌های ثبت‌نام"),
+        new("EnrollmentRequests", "enrollment-requests.create", PermissionAction.Create, "ثبت درخواست ثبت‌نام هنرجو"),
         new("EnrollmentRequests", "enrollment-requests.create", PermissionAction.Create, "ثبت درخواست ثبت‌نام"),
         new("EnrollmentRequests", "enrollment-requests.approve", PermissionAction.Approve, "بررسی و تعیین وضعیت درخواست ثبت‌نام"),
 
