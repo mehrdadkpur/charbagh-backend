@@ -9,12 +9,12 @@ public sealed class RolePermissionSeeder
     private static readonly IReadOnlyDictionary<string, string[]> RoleModules =
         new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
-            ["BranchManager"] = ["Users", "Roles", "Permissions", "Branches", "UserBranches", "UserBranchRoles", "Nationalities", "Teachers", "Students", "EnrollmentRequests", "Parents", "Staff", "StudentParents", "TeacherInstruments", "InstrumentCategories", "Instruments", "Books", "BookItems", "LessonAssignments", "TeachingPlans", "LessonSessions", "LessonContents", "Attendance", "PracticeAssignments", "Evaluations", "EducationServices", "ServicePrices", "Invoices", "InvoiceItems", "Payments", "PaymentMethods", "Transactions", "Discounts", "DiscountTypes", "Blogs", "Banners", "Comments", "Categories", "Tags", "Contacts", "Galleries", "GalleryItems", "LoginHistories", "Reports"],
+            ["BranchManager"] = ["Users", "Branches", "UserBranches", "UserBranchRoles", "Teachers", "Students", "EnrollmentRequests", "Parents", "Staff", "StudentParents", "TeacherInstruments", "InstrumentCategories", "Instruments", "Books", "BookItems", "LessonAssignments", "TeachingPlans", "LessonSessions", "LessonContents", "Attendance", "PracticeAssignments", "Evaluations", "EducationServices", "ServicePrices", "Invoices", "InvoiceItems", "Payments", "PaymentMethods", "Transactions", "Discounts", "DiscountTypes", "Contacts", "Reports"],
             ["EducationManager"] = ["Teachers", "Students", "EnrollmentRequests", "Parents", "StudentParents", "TeacherInstruments", "InstrumentCategories", "Instruments", "Books", "BookItems", "LessonAssignments", "TeachingPlans", "LessonSessions", "LessonContents", "Attendance", "PracticeAssignments", "Evaluations", "Invoices"],
             ["Teacher"] = ["Teachers", "Students", "LessonAssignments", "TeachingPlans", "LessonSessions", "LessonContents", "Attendance", "PracticeAssignments", "Evaluations"],
             ["Student"] = ["EnrollmentRequests", "LessonAssignments", "Invoices"],
             ["Accountant"] = ["EducationServices", "ServicePrices", "Invoices", "InvoiceItems", "Payments", "PaymentMethods", "Transactions", "Discounts", "DiscountTypes", "Reports"],
-            ["Receptionist"] = ["Users", "Students", "Parents", "StudentParents", "EnrollmentRequests", "Teachers", "Instruments", "LessonAssignments", "Invoices"],
+            ["Receptionist"] = ["Users", "Students", "Parents", "StudentParents", "EnrollmentRequests", "Teachers", "Instruments", "LessonAssignments"],
             ["ContentManager"] = ["Blogs", "Banners", "Comments", "Categories", "Tags", "Galleries", "GalleryItems", "Reports"]
         };
 
@@ -49,11 +49,17 @@ public sealed class RolePermissionSeeder
     private static bool IsAllowed(string roleName, Permission permission)
     {
         var action = permission.Action;
+        var module = permission.Module;
+
         if (roleName.Equals("Student", StringComparison.OrdinalIgnoreCase))
-            return permission.Name is "enrollment-requests.view" or "enrollment-requests.create" or "lesson-assignments.view" or "invoices.view";
+            return permission.Name is "enrollment-requests.view"
+                or "enrollment-requests.create"
+                or "lesson-assignments.view"
+                or "invoices.view";
+
         if (roleName.Equals("Teacher", StringComparison.OrdinalIgnoreCase))
         {
-            return permission.Module switch
+            return module switch
             {
                 "Teachers" or "Students" or "LessonAssignments" => action == PermissionAction.View,
                 "TeachingPlans" => action is PermissionAction.View or PermissionAction.Update,
@@ -62,16 +68,38 @@ public sealed class RolePermissionSeeder
                 _ => false
             };
         }
+
         if (roleName.Equals("EducationManager", StringComparison.OrdinalIgnoreCase))
-            return action is PermissionAction.View or PermissionAction.Create or PermissionAction.Update or PermissionAction.Approve;
+        {
+            if (module == "Invoices")
+                return action is PermissionAction.View or PermissionAction.Create;
+            if (action == PermissionAction.Approve)
+                return module is "EnrollmentRequests" or "Evaluations";
+            return action is PermissionAction.View or PermissionAction.Create or PermissionAction.Update;
+        }
+
         if (roleName.Equals("Accountant", StringComparison.OrdinalIgnoreCase))
-            return action is PermissionAction.View or PermissionAction.Create or PermissionAction.Update or PermissionAction.Approve or PermissionAction.Print or PermissionAction.Export;
+            return action is PermissionAction.View or PermissionAction.Create or PermissionAction.Update
+                or PermissionAction.Approve or PermissionAction.Print or PermissionAction.Export;
+
         if (roleName.Equals("Receptionist", StringComparison.OrdinalIgnoreCase))
-            return action is PermissionAction.View or PermissionAction.Create or PermissionAction.Update or PermissionAction.Approve;
+            return action is PermissionAction.View or PermissionAction.Create or PermissionAction.Update;
+
         if (roleName.Equals("ContentManager", StringComparison.OrdinalIgnoreCase))
-            return action is PermissionAction.View or PermissionAction.Create or PermissionAction.Update or PermissionAction.Delete or PermissionAction.Approve or PermissionAction.Export;
+            return action is PermissionAction.View or PermissionAction.Create or PermissionAction.Update
+                or PermissionAction.Delete or PermissionAction.Approve or PermissionAction.Export;
+
         if (roleName.Equals("BranchManager", StringComparison.OrdinalIgnoreCase))
-            return action != PermissionAction.Manage || permission.Module is "Appearance" or "Contacts" or "LoginHistories";
+        {
+            if (module == "Contacts" && action == PermissionAction.Manage)
+                return true;
+            if (module == "Reports" && action == PermissionAction.Export)
+                return true;
+            if (action == PermissionAction.Approve)
+                return module == "EnrollmentRequests";
+            return action is PermissionAction.View or PermissionAction.Create or PermissionAction.Update;
+        }
+
         return false;
     }
 }
