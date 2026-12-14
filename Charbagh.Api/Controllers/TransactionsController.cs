@@ -1,5 +1,6 @@
 ﻿using Charbagh.Api.Authorization;
 using Charbagh.Domain.Enums;
+using Charbagh.Application.Abstractions.Security;
 using Charbagh.Infrastructure.Persistence.Context;
 using Microsoft.EntityFrameworkCore;
 using System.Data;
@@ -21,11 +22,13 @@ public sealed class TransactionsController : ControllerBase
 {
     private readonly ISender _sender;
     private readonly CharbaghDbContext _context;
+    private readonly ICurrentUser _currentUser;
 
-    public TransactionsController(ISender sender, CharbaghDbContext context)
+    public TransactionsController(ISender sender, CharbaghDbContext context, ICurrentUser currentUser)
     {
         _sender = sender;
         _context = context;
+        _currentUser = currentUser;
     }
 
     [HasPermission("Transactions", PermissionAction.Create)]
@@ -34,8 +37,11 @@ public sealed class TransactionsController : ControllerBase
         CreateTransactionCommand command,
         CancellationToken cancellationToken)
     {
+        if (_currentUser.UserId == Guid.Empty)
+            return Unauthorized();
+
         await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-        var result = await _sender.Send(command, cancellationToken);
+        var result = await _sender.Send(command with { CreatedByUserId = _currentUser.UserId }, cancellationToken);
         await dbTransaction.CommitAsync(cancellationToken);
 
         return CreatedAtAction(
