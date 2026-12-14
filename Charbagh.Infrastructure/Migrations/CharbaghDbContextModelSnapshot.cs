@@ -727,6 +727,9 @@ namespace Charbagh.Infrastructure.Migrations
                     b.Property<int>("PaymentPlan")
                         .HasColumnType("int");
 
+                    b.Property<int?>("PackageSessionCount")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("SessionFee")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
