@@ -28,6 +28,9 @@ public sealed class StudentRoleSeeder
             return;
         }
 
+        if (!role.IsSystem)
+            throw new InvalidOperationException("The existing Student role is not a system role.");
+
         if (!role.IsActive)
         {
             role.Activate();
