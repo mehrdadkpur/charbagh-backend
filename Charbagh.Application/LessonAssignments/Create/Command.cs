@@ -13,6 +13,7 @@ namespace Charbagh.Application.LessonAssignments.Create
         decimal SessionFee,
         PaymentPlanType PaymentPlan,
         string? Notes,
-        Guid? EnrollmentRequestId = null
+        Guid? EnrollmentRequestId = null,
+        int? PackageSessionCount = null
         ) :IRequest<LessonAssignmentDto>;
 }
