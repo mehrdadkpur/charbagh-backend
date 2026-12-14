@@ -1,4 +1,5 @@
 ﻿using MediatR;
+using System.Data;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using Charbagh.Application.LessonSessions.Create;
@@ -63,7 +64,7 @@ public sealed class LessonSessionsController : ControllerBase
     [HttpPatch("{id:guid}/complete")]
     public async Task<IActionResult> Complete(Guid id, CancellationToken cancellationToken)
     {
-        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
 
         var result = await _mediator.Send(new SetTeachingLessonSessionCommand(id), cancellationToken);
 
