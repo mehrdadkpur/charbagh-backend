@@ -14,6 +14,8 @@ using Charbagh.Application.LessonAssignments.GetByStudentId;
 using Charbagh.Application.LessonAssignments.Update;
 using Charbagh.Application.Abstractions.Security;
 using Charbagh.Domain.Entities.Finance;
+using Charbagh.Api.Authorization;
+using Charbagh.Domain.Enums;
 
 namespace Charbagh.Api.Controllers;
 
@@ -72,7 +74,7 @@ public sealed class LessonAssignmentsController : ControllerBase
         }
     }
 
-    [Authorize]
+    [HasPermission("Invoices", PermissionAction.View)]
     [HttpGet("{id:guid}/billing-sessions")]
     public async Task<IActionResult> GetBillingSessions(Guid id, CancellationToken cancellationToken)
     {
@@ -111,6 +113,12 @@ public sealed class LessonAssignmentsController : ControllerBase
             .Include(x => x.Discount)
             .ToListAsync(cancellationToken);
 
+        var confirmedInvoices = studentInvoices
+            .Where(x => x.Status == InvoiceStatus.Unpaid ||
+                        x.Status == InvoiceStatus.PartiallyPaid ||
+                        x.Status == InvoiceStatus.Paid)
+            .ToList();
+
         var sessions = assignment.LessonSessions
             .OrderBy(x => x.SessionDate)
             .Select(x => new
@@ -129,12 +137,14 @@ public sealed class LessonAssignmentsController : ControllerBase
         return Ok(new
         {
             Sessions = sessions,
-            PreviousPaidAmount = studentInvoices.Sum(x => x.PaidAmount),
-            OutstandingBalance = studentInvoices.Sum(x => Math.Max(0m, x.RemainingAmount))
+            PreviousPaidAmount = confirmedInvoices.Sum(x => x.PaidAmount),
+            OutstandingBalance = confirmedInvoices
+                .Where(x => x.Status == InvoiceStatus.Unpaid || x.Status == InvoiceStatus.PartiallyPaid)
+                .Sum(x => Math.Max(0m, x.RemainingAmount))
         });
     }
 
-    [Authorize]
+    [HasPermission("Invoices", PermissionAction.Create)]
     [HttpPost("{id:guid}/billing-invoices")]
     public async Task<IActionResult> CreateBillingInvoice(
         Guid id,
