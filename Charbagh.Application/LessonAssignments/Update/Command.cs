@@ -9,6 +9,7 @@ namespace Charbagh.Application.LessonAssignments.Update
         Guid BookId,
         decimal SessionFee,
         PaymentPlanType PaymentPlan,
-        string? Notes
+        string? Notes,
+        int? PackageSessionCount = null
         ) : IRequest<LessonAssignmentDto>;
 }
