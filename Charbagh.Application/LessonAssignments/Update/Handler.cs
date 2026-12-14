@@ -43,7 +43,7 @@ namespace Charbagh.Application.LessonAssignments.Update
                 }
             }
 
-            lessonAssignment.Update(request.TeacherId , request.BookId , request.SessionFee , request.PaymentPlan , request.Notes);
+            lessonAssignment.Update(request.TeacherId , request.BookId , request.SessionFee , request.PaymentPlan , request.Notes, request.PackageSessionCount);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             return lessonAssignment.ToDto();
