@@ -35,7 +35,7 @@ public class RolesController : ControllerBase
     }
 
     [HttpPost]
-    [HasPermission("Roles", PermissionAction.View)]
+    [HasPermission("Roles", PermissionAction.Create)]
     public async Task<IActionResult> Create(
         CreateRoleCommand command,
         CancellationToken cancellationToken)
