@@ -53,7 +53,7 @@ public sealed class RolePermissionSeeder
             .ToHashSet();
 
         // SuperAdmin receives every system permission, including permissions added in later releases.
-        foreach (var permission in permissions.Where(x => x.IsSystem))
+        foreach (var permission in permissions)
         {
             if (existingSuperAdmin.Add(permission.Id))
                 _context.Set<RolePermission>().Add(RolePermission.Create(superAdmin.Id, permission.Id));
