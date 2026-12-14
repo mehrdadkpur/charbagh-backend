@@ -29,6 +29,8 @@ public sealed class RoleSeeder
         {
             if (byName.TryGetValue(definition.Name, out var role))
             {
+                if (!role.IsSystem)
+                    throw new InvalidOperationException($"The predefined role '{definition.Name}' already exists but is not marked as a system role.");
                 if (!role.IsActive) role.Activate();
                 continue;
             }
