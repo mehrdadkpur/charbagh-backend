@@ -23,6 +23,8 @@ public sealed class LessonAssignment : BaseEntity
 
     public PaymentPlanType PaymentPlan { get; private set; }
 
+    public int? PackageSessionCount { get; private set; }
+
     public string? Notes { get; private set; }
 
     public bool IsActive =>
@@ -55,7 +57,8 @@ public sealed class LessonAssignment : BaseEntity
         DateOnly startDate,
         decimal sessionFee,
         PaymentPlanType paymentPlan,
-        string? notes)
+        string? notes,
+        int? packageSessionCount)
     {
         StudentId = studentId;
 
@@ -71,6 +74,8 @@ public sealed class LessonAssignment : BaseEntity
 
         PaymentPlan = paymentPlan;
 
+        PackageSessionCount = packageSessionCount;
+
         Notes = notes?.Trim();
 
         Status = LessonAssignmentStatus.Active;
@@ -85,12 +90,15 @@ public sealed class LessonAssignment : BaseEntity
         DateOnly startDate,
         decimal sessionFee,
         PaymentPlanType paymentPlan,
-        string? notes)
+        string? notes,
+        int? packageSessionCount = null)
     {
         ValidateIds(studentId, bookId, teacherId, instrumentId);
 
         if (!Enum.IsDefined(typeof(PaymentPlanType), paymentPlan))
             throw new ArgumentOutOfRangeException(nameof(paymentPlan), "Payment plan is invalid.");
+
+        ValidatePackageSessionCount(paymentPlan, packageSessionCount);
 
         if (sessionFee < 0)
         {
@@ -107,7 +115,8 @@ public sealed class LessonAssignment : BaseEntity
             startDate,
             sessionFee,
             paymentPlan,
-            notes);
+            notes,
+            packageSessionCount);
 
         lessonAssignment.MarkAsCreated();
 
@@ -120,12 +129,15 @@ public sealed class LessonAssignment : BaseEntity
         Guid bookId,
         decimal sessionFee,
         PaymentPlanType paymentPlan,
-        string? notes)
+        string? notes,
+        int? packageSessionCount = null)
     {
         if (!Enum.IsDefined(typeof(PaymentPlanType), paymentPlan))
         {
             throw new ArgumentOutOfRangeException(nameof(paymentPlan), "Payment plan is invalid.");
         }
+
+        ValidatePackageSessionCount(paymentPlan, packageSessionCount);
 
         if (teacherId == Guid.Empty)
         {
@@ -156,11 +168,26 @@ public sealed class LessonAssignment : BaseEntity
 
         PaymentPlan = paymentPlan;
 
+        PackageSessionCount = packageSessionCount;
+
         Notes = notes?.Trim();
 
         MarkAsUpdated();
     }
 
+
+    private static void ValidatePackageSessionCount(PaymentPlanType paymentPlan, int? packageSessionCount)
+    {
+        if (paymentPlan == PaymentPlanType.Package)
+        {
+            if (!packageSessionCount.HasValue || packageSessionCount.Value <= 0)
+                throw new ArgumentException("Package session count must be greater than zero for package payment plans.", nameof(packageSessionCount));
+        }
+        else if (packageSessionCount.HasValue)
+        {
+            throw new ArgumentException("Package session count is only valid for package payment plans.", nameof(packageSessionCount));
+        }
+    }
 
     public void Suspend()
     {
