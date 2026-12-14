@@ -1,4 +1,4 @@
-﻿using Charbagh.Domain.Entities.Identity;
+using Charbagh.Domain.Entities.Identity;
 using Charbagh.Infrastructure.Persistence.Context;
 using Microsoft.EntityFrameworkCore;
 
@@ -6,48 +6,36 @@ namespace Charbagh.Infrastructure.Setup;
 
 public sealed class RoleSeeder
 {
-    private const string SuperAdminRoleName = "SuperAdmin";
+    private static readonly (string Name, string DisplayName, string Description)[] SystemRoles =
+    [
+        ("SuperAdmin", "مدیر کل سیستم", "دسترسی کامل مدیریتی به سامانه"),
+        ("BranchManager", "مدیر شعبه", "مدیریت عملیات و کاربران شعبه"),
+        ("EducationManager", "مدیر آموزش", "مدیریت هنرجویان، اساتید و فرآیندهای آموزشی"),
+        ("Teacher", "مدرس", "دسترسی عملیاتی مدرس به برنامه و جلسات آموزشی"),
+        ("Student", "هنرجو", "دسترسی پایه حساب هنرجویی و مسیر آموزشی"),
+        ("Accountant", "مسئول مالی", "مدیریت فاکتورها، پرداخت‌ها و گزارش‌های مالی"),
+        ("Receptionist", "پذیرش", "مدیریت پذیرش و اطلاعات پایه هنرجویان"),
+        ("ContentManager", "مدیر محتوا", "مدیریت محتوای عمومی و رسانه‌های سایت")
+    ];
 
     private readonly CharbaghDbContext _context;
+    public RoleSeeder(CharbaghDbContext context) => _context = context;
 
-    public RoleSeeder(CharbaghDbContext context)
+    public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
-        _context = context;
-    }
-
-    public async Task SeedAsync(
-        CancellationToken cancellationToken = default)
-    {
-        var role = await _context.Set<Role>()
-            .SingleOrDefaultAsync(
-                x => x.Name == SuperAdminRoleName,
-                cancellationToken);
-
-        if (role is null)
+        var existing = await _context.Roles.ToListAsync(cancellationToken);
+        var byName = existing.ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
+        foreach (var definition in SystemRoles)
         {
-            role = Role.Create(
-                name: SuperAdminRoleName,
-                displayName: "مدیر کل سیستم",
-                description: "System administrator",
-                isSystem: true);
-
-            _context.Set<Role>().Add(role);
-
-            await _context.SaveChangesAsync(cancellationToken);
-            return;
+            if (byName.TryGetValue(definition.Name, out var role))
+            {
+                if (!role.IsSystem)
+                    throw new InvalidOperationException($"The reserved role '{definition.Name}' exists but is not a system role.");
+                if (!role.IsActive) role.Activate();
+                continue;
+            }
+            _context.Roles.Add(Role.Create(definition.Name, definition.DisplayName, definition.Description, isSystem: true));
         }
-
-        if (!role.IsSystem)
-        {
-            throw new InvalidOperationException(
-                "The existing SuperAdmin role is not a system role.");
-        }
-
-        if (!role.IsActive)
-        {
-            role.Activate();
-
-            await _context.SaveChangesAsync(cancellationToken);
-        }
+        await _context.SaveChangesAsync(cancellationToken);
     }
 }
