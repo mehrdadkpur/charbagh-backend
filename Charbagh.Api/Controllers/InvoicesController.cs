@@ -1,4 +1,6 @@
-﻿using Charbagh.Application.Invoices.AddInvoiceItem;
+﻿using Charbagh.Api.Authorization;
+using Charbagh.Domain.Enums;
+using Charbagh.Application.Invoices.AddInvoiceItem;
 using Charbagh.Application.Invoices.CancelInvoice;
 using Charbagh.Application.Invoices.ConfirmInvoice;
 using Charbagh.Application.Invoices.Create;
@@ -30,6 +32,7 @@ public sealed class InvoicesController : ControllerBase
         _currentUser = currentUser;
     }
 
+    [HasPermission("Invoices", PermissionAction.Create)]
     [HttpPost]
     public async Task<IActionResult> Create( CreateInvoiceCommand command, CancellationToken cancellationToken)
     {
@@ -76,7 +79,18 @@ public sealed class InvoicesController : ControllerBase
                         payment.Amount,
                         payment.PaymentDate,
                         PaymentMethod = payment.PaymentMethod.Name,
-                        payment.ReferenceNumber
+                        payment.ReferenceNumber,
+                        Transactions = payment.Transactions
+                            .OrderByDescending(transaction => transaction.TransactionDate)
+                            .Select(transaction => new
+                            {
+                                transaction.Id,
+                                Type = (int)transaction.Type,
+                                Status = (int)transaction.Status,
+                                transaction.Amount,
+                                transaction.TransactionDate,
+                                transaction.ReferenceNumber
+                            })
                     })
             })
             .ToListAsync(cancellationToken);
@@ -84,6 +98,7 @@ public sealed class InvoicesController : ControllerBase
         return Ok(invoices);
     }
 
+    [HasPermission("Invoices", PermissionAction.View)]
     [HttpGet]
     public async Task<IActionResult> GetAll ( CancellationToken cancellationToken)
     {
@@ -92,6 +107,7 @@ public sealed class InvoicesController : ControllerBase
         return Ok(result);
     }
 
+    [HasPermission("Invoices", PermissionAction.View)]
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id , CancellationToken cancellationToken)
         {
@@ -99,6 +115,7 @@ public sealed class InvoicesController : ControllerBase
             return Ok(result);
         }
 
+    [HasPermission("Invoices", PermissionAction.View)]
     [HttpGet("student/{studentId:guid}")]
     public async Task<IActionResult> GetByStudentId(Guid studentId, CancellationToken cancellationToken)
     {
@@ -106,6 +123,7 @@ public sealed class InvoicesController : ControllerBase
         return Ok(result);
     }
 
+    [HasPermission("Invoices", PermissionAction.Delete)]
     [HttpPatch("{id:guid}/cancel")]
     public async Task<IActionResult> CancelInvoice(Guid id  , CancellationToken cancellationToken)
     {
@@ -113,6 +131,7 @@ public sealed class InvoicesController : ControllerBase
         return Ok(result);
     }
 
+    [HasPermission("Invoices", PermissionAction.Approve)]
     [HttpPatch("{id:guid}/confirm")]
     public async Task<IActionResult> ConfirmInvoice(Guid id, CancellationToken cancellationToken)
     {
@@ -120,6 +139,7 @@ public sealed class InvoicesController : ControllerBase
         return Ok(result);
     }
 
+    [HasPermission("Invoices", PermissionAction.Update)]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id,UpdateInvoiceCommand command, CancellationToken cancellationToken)
     {
