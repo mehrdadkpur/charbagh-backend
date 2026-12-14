@@ -6,64 +6,69 @@ namespace Charbagh.Infrastructure.Setup;
 
 public sealed class RolePermissionSeeder
 {
-    private static readonly IReadOnlyDictionary<string, string[]> RoleModules =
-        new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["BranchManager"] = ["Users", "Roles", "Permissions", "Branches", "UserBranches", "UserBranchRoles", "Nationalities", "Teachers", "Students", "EnrollmentRequests", "Parents", "Staff", "StudentParents", "TeacherInstruments", "InstrumentCategories", "Instruments", "Books", "BookItems", "LessonAssignments", "TeachingPlans", "LessonSessions", "LessonContents", "Attendance", "PracticeAssignments", "Evaluations", "EducationServices", "ServicePrices", "Invoices", "InvoiceItems", "Payments", "PaymentMethods", "Transactions", "Discounts", "DiscountTypes", "Blogs", "Banners", "Comments", "Categories", "Tags", "Contacts", "Galleries", "GalleryItems", "LoginHistories", "Reports"],
-            ["EducationManager"] = ["Teachers", "Students", "EnrollmentRequests", "Parents", "StudentParents", "TeacherInstruments", "InstrumentCategories", "Instruments", "Books", "BookItems", "LessonAssignments", "TeachingPlans", "LessonSessions", "LessonContents", "Attendance", "PracticeAssignments", "Evaluations", "Invoices"],
-            ["Teacher"] = ["Teachers", "Students", "LessonAssignments", "TeachingPlans", "LessonSessions", "LessonContents", "Attendance", "PracticeAssignments", "Evaluations"],
-            ["Student"] = ["EnrollmentRequests", "LessonAssignments", "Invoices"],
-            ["Accountant"] = ["EducationServices", "ServicePrices", "Invoices", "InvoiceItems", "Payments", "PaymentMethods", "Transactions", "Discounts", "DiscountTypes", "Reports"],
-            ["Receptionist"] = ["Users", "Students", "Parents", "StudentParents", "EnrollmentRequests", "Teachers", "Instruments", "LessonAssignments", "Invoices"],
-            ["ContentManager"] = ["Blogs", "Banners", "Comments", "Categories", "Tags", "Galleries", "GalleryItems", "Reports"]
-        };
+    private const string SuperAdminRoleName = "SuperAdmin";
+    private const string StudentRoleName = "Student";
+
+    private static readonly string[] StudentPermissionNames =
+    [
+        "enrollment-requests.view",
+        "enrollment-requests.create"
+    ];
 
     private readonly CharbaghDbContext _context;
+
     public RolePermissionSeeder(CharbaghDbContext context) => _context = context;
 
     public async Task SeedAsync(CancellationToken cancellationToken = default)
     {
-        var roles = await _context.Roles.Where(x => x.IsActive && x.IsSystem).ToListAsync(cancellationToken);
-        var permissions = await _context.Permissions.ToListAsync(cancellationToken);
-        var existing = await _context.RolePermissions.Select(x => new { x.RoleId, x.PermissionId }).ToListAsync(cancellationToken);
-        var existingPairs = existing.Select(x => (x.RoleId, x.PermissionId)).ToHashSet();
+        var roles = await _context.Set<Role>()
+            .Where(x => x.Name == SuperAdminRoleName || x.Name == StudentRoleName)
+            .ToListAsync(cancellationToken);
 
-        foreach (var role in roles)
+        var superAdmin = roles.SingleOrDefault(x => x.Name == SuperAdminRoleName)
+            ?? throw new InvalidOperationException("SuperAdmin role must be seeded before role permissions.");
+        var student = roles.SingleOrDefault(x => x.Name == StudentRoleName)
+            ?? throw new InvalidOperationException("Student role must be seeded before role permissions.");
+
+        if (!superAdmin.IsActive || !superAdmin.IsSystem)
+            throw new InvalidOperationException("SuperAdmin must be an active system role.");
+        if (!student.IsActive || !student.IsSystem)
+            throw new InvalidOperationException("Student must be an active system role.");
+
+        var permissions = await _context.Set<Permission>().ToListAsync(cancellationToken);
+        var permissionByName = permissions.ToDictionary(x => x.Name, StringComparer.OrdinalIgnoreCase);
+
+        var existing = await _context.Set<RolePermission>()
+            .Where(x => x.RoleId == superAdmin.Id || x.RoleId == student.Id)
+            .Select(x => new { x.RoleId, x.PermissionId })
+            .ToListAsync(cancellationToken);
+
+        var existingSuperAdmin = existing
+            .Where(x => x.RoleId == superAdmin.Id)
+            .Select(x => x.PermissionId)
+            .ToHashSet();
+        var existingStudent = existing
+            .Where(x => x.RoleId == student.Id)
+            .Select(x => x.PermissionId)
+            .ToHashSet();
+
+        // SuperAdmin receives every system permission, including permissions added in later releases.
+        foreach (var permission in permissions.Where(x => x.IsSystem))
         {
-            IEnumerable<Permission> granted;
-            if (role.Name.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase))
-                granted = permissions;
-            else if (RoleModules.TryGetValue(role.Name, out var modules))
-                granted = permissions.Where(permission => modules.Contains(permission.Module, StringComparer.OrdinalIgnoreCase) && IsAllowed(role.Name, permission));
-            else
-                continue;
-
-            foreach (var permission in granted)
-            {
-                if (existingPairs.Add((role.Id, permission.Id)))
-                    _context.RolePermissions.Add(RolePermission.Create(role.Id, permission.Id));
-            }
+            if (existingSuperAdmin.Add(permission.Id))
+                _context.Set<RolePermission>().Add(RolePermission.Create(superAdmin.Id, permission.Id));
         }
-        await _context.SaveChangesAsync(cancellationToken);
-    }
 
-    private static bool IsAllowed(string roleName, Permission permission)
-    {
-        var action = permission.Action;
-        if (roleName.Equals("Student", StringComparison.OrdinalIgnoreCase))
-            return permission.Name is "enrollment-requests.create" or "lesson-assignments.view" or "invoices.view";
-        if (roleName.Equals("Teacher", StringComparison.OrdinalIgnoreCase))
-            return action is PermissionAction.View or PermissionAction.Create or PermissionAction.Update;
-        if (roleName.Equals("EducationManager", StringComparison.OrdinalIgnoreCase))
-            return action is PermissionAction.View or PermissionAction.Create or PermissionAction.Update or PermissionAction.Approve;
-        if (roleName.Equals("Accountant", StringComparison.OrdinalIgnoreCase))
-            return action is PermissionAction.View or PermissionAction.Create or PermissionAction.Update or PermissionAction.Approve or PermissionAction.Print or PermissionAction.Export;
-        if (roleName.Equals("Receptionist", StringComparison.OrdinalIgnoreCase))
-            return action is PermissionAction.View or PermissionAction.Create or PermissionAction.Update or PermissionAction.Approve;
-        if (roleName.Equals("ContentManager", StringComparison.OrdinalIgnoreCase))
-            return action is PermissionAction.View or PermissionAction.Create or PermissionAction.Update or PermissionAction.Delete or PermissionAction.Approve or PermissionAction.Export;
-        if (roleName.Equals("BranchManager", StringComparison.OrdinalIgnoreCase))
-            return action != PermissionAction.Manage || permission.Module is "Appearance" or "Contacts" or "LoginHistories";
-        return false;
+        // Student receives only the permissions needed to submit and track their own enrollment requests.
+        foreach (var name in StudentPermissionNames)
+        {
+            if (!permissionByName.TryGetValue(name, out var permission))
+                throw new InvalidOperationException($"Required student permission '{name}' was not seeded.");
+
+            if (existingStudent.Add(permission.Id))
+                _context.Set<RolePermission>().Add(RolePermission.Create(student.Id, permission.Id));
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
     }
 }
