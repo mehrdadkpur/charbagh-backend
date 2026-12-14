@@ -1,4 +1,6 @@
-﻿using Charbagh.Application.Payments.Create;
+﻿using Charbagh.Api.Authorization;
+using Charbagh.Domain.Enums;
+using Charbagh.Application.Payments.Create;
 using Charbagh.Application.Payments.GetAll;
 using Charbagh.Application.Payments.GetById;
 using Charbagh.Application.Payments.GetByInvoiceId;
@@ -19,6 +21,7 @@ public sealed class PaymentsController : ControllerBase
         _sender = sender;
     }
 
+    [HasPermission("Payments", PermissionAction.Create)]
     [HttpPost]
     public async Task<IActionResult> Create(
         CreatePaymentCommand command,
@@ -34,6 +37,7 @@ public sealed class PaymentsController : ControllerBase
             result);
     }
 
+    [HasPermission("Payments", PermissionAction.View)]
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(
         Guid id,
@@ -46,6 +50,7 @@ public sealed class PaymentsController : ControllerBase
         return Ok(result);
     }
 
+    [HasPermission("Payments", PermissionAction.View)]
     [HttpGet]
     public async Task<IActionResult> GetAll(
         CancellationToken cancellationToken)
@@ -57,6 +62,7 @@ public sealed class PaymentsController : ControllerBase
         return Ok(result);
     }
 
+    [HasPermission("Payments", PermissionAction.View)]
     [HttpGet("invoice/{invoiceId:guid}")]
     public async Task<IActionResult> GetByInvoice(
         Guid invoiceId,
@@ -69,6 +75,7 @@ public sealed class PaymentsController : ControllerBase
         return Ok(result);
     }
 
+    [HasPermission("Payments", PermissionAction.Update)]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(
         Guid id,
