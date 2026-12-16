@@ -47,6 +47,7 @@ public sealed class PaymentsController : ControllerBase
     }
 
     [HasPermission("Payments", PermissionAction.Create)]
+    [HasPermission("Transactions", PermissionAction.Create)]
     [HttpPost("with-receipt")]
     public async Task<IActionResult> CreateWithReceipt(
         [FromBody] CreatePaymentWithReceiptRequest request,
