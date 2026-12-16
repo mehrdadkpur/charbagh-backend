@@ -17,6 +17,17 @@ namespace Charbagh.Domain.Entities.Education.StudentEducation
 
         public PracticePriority Priority { get; private set; }
 
+        public string? SubmissionText { get; private set; }
+        public string? AttachmentKey { get; private set; }
+        public string? AttachmentOriginalName { get; private set; }
+        public string? AttachmentContentType { get; private set; }
+        public long? AttachmentSizeBytes { get; private set; }
+        public DateTime? SubmittedAt { get; private set; }
+        public PracticeSubmissionStatus SubmissionStatus { get; private set; } = PracticeSubmissionStatus.NotSubmitted;
+        public string? TeacherFeedback { get; private set; }
+        public DateTime? ReviewedAt { get; private set; }
+        public Guid? ReviewedByUserId { get; private set; }
+
         // Navigation Properties
 
         public LessonSession LessonSession { get; private set; } = null!;
@@ -97,6 +108,59 @@ namespace Charbagh.Domain.Entities.Education.StudentEducation
             Instruction = instruction;
             DueDate = dueDate;
 
+            MarkAsUpdated();
+        }
+
+
+        public string? Submit(
+            string? submissionText,
+            string? attachmentKey,
+            string? attachmentOriginalName,
+            string? attachmentContentType,
+            long? attachmentSizeBytes)
+        {
+            if (SubmissionStatus == PracticeSubmissionStatus.Accepted)
+                throw new InvalidOperationException("Accepted practice cannot be resubmitted.");
+
+            if (string.IsNullOrWhiteSpace(submissionText) && string.IsNullOrWhiteSpace(attachmentKey))
+                throw new ArgumentException("متن یا فایل اجرای تمرین الزامی است.");
+
+            if (attachmentKey is not null && (string.IsNullOrWhiteSpace(attachmentOriginalName) ||
+                string.IsNullOrWhiteSpace(attachmentContentType) || attachmentSizeBytes is null or <= 0))
+                throw new ArgumentException("اطلاعات فایل ارسالی کامل نیست.");
+
+            var previousAttachment = AttachmentKey;
+            SubmissionText = string.IsNullOrWhiteSpace(submissionText) ? null : submissionText.Trim();
+            AttachmentKey = attachmentKey;
+            AttachmentOriginalName = attachmentOriginalName;
+            AttachmentContentType = attachmentContentType;
+            AttachmentSizeBytes = attachmentSizeBytes;
+            SubmittedAt = DateTime.UtcNow;
+            SubmissionStatus = PracticeSubmissionStatus.Submitted;
+            TeacherFeedback = null;
+            ReviewedAt = null;
+            ReviewedByUserId = null;
+            MarkAsUpdated();
+            return previousAttachment;
+        }
+
+        public void Review(PracticeSubmissionStatus status, string? feedback, Guid reviewedByUserId)
+        {
+            if (SubmissionStatus != PracticeSubmissionStatus.Submitted &&
+                SubmissionStatus != PracticeSubmissionStatus.NeedsRevision)
+                throw new InvalidOperationException("Only submitted practice can be reviewed.");
+
+            if (status != PracticeSubmissionStatus.NeedsRevision &&
+                status != PracticeSubmissionStatus.Accepted)
+                throw new ArgumentOutOfRangeException(nameof(status), "Review status is invalid.");
+
+            if (reviewedByUserId == Guid.Empty)
+                throw new ArgumentException("Reviewer is required.", nameof(reviewedByUserId));
+
+            SubmissionStatus = status;
+            TeacherFeedback = string.IsNullOrWhiteSpace(feedback) ? null : feedback.Trim();
+            ReviewedAt = DateTime.UtcNow;
+            ReviewedByUserId = reviewedByUserId;
             MarkAsUpdated();
         }
 
