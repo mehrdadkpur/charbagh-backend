@@ -88,9 +88,9 @@ public sealed class DashboardController : ControllerBase
 
         var assignments = _context.LessonAssignments.AsNoTracking().AsQueryable();
         if (isTeacher)
-            assignments = assignments.Where(x => x.Teacher.UserId == _currentUser.UserId);
+            assignments = assignments.Where(x => x.Teacher.UserId == _currentUser.UserId &&\n                branchStudentFilter.Any(s => s.Id == x.StudentId));
         else if (isStudent)
-            assignments = assignments.Where(x => x.Student.UserId == _currentUser.UserId);
+            assignments = assignments.Where(x => x.Student.UserId == _currentUser.UserId &&\n                branchStudentFilter.Any(s => s.Id == x.StudentId));
         else
             assignments = assignments.Where(x => branchStudentFilter.Any(s => s.Id == x.StudentId));
 
@@ -100,9 +100,9 @@ public sealed class DashboardController : ControllerBase
 
         var requests = _context.EnrollmentRequests.AsNoTracking().AsQueryable();
         if (isStudent)
-            requests = requests.Where(x => x.Student.UserId == _currentUser.UserId);
+            requests = requests.Where(x => x.Student.UserId == _currentUser.UserId &&\n                branchStudentFilter.Any(s => s.Id == x.StudentId));
         else if (isTeacher)
-            requests = requests.Where(x => x.Teacher != null && x.Teacher.UserId == _currentUser.UserId);
+            requests = requests.Where(x => x.Teacher != null && x.Teacher.UserId == _currentUser.UserId &&\n                branchStudentFilter.Any(s => s.Id == x.StudentId));
         else
             requests = requests.Where(x => branchStudentFilter.Any(s => s.Id == x.StudentId));
 
