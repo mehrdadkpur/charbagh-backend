@@ -35,7 +35,7 @@ public sealed class RolePermissionSeeder
             if (role.Name.Equals("SuperAdmin", StringComparison.OrdinalIgnoreCase))
                 granted = permissions;
             else if (RoleModules.TryGetValue(role.Name, out var modules))
-                granted = permissions.Where(permission => modules.Contains(permission.Module, StringComparer.OrdinalIgnoreCase) && IsAllowed(role.Name, permission));
+                granted = permissions.Where(permission => permission.IsSystem && modules.Contains(permission.Module, StringComparer.OrdinalIgnoreCase) && IsAllowed(role.Name, permission));
             else
                 continue;
 
