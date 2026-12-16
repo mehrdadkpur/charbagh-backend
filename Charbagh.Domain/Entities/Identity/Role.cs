@@ -72,6 +72,15 @@ public sealed class Role : BaseEntity
         MarkAsUpdated();
     }
 
+    public void MarkAsSystem()
+    {
+        if (IsSystem)
+            return;
+
+        IsSystem = true;
+        MarkAsUpdated();
+    }
+
     public void Activate()
     {
         if (IsActive)
