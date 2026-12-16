@@ -190,6 +190,11 @@ public sealed class PracticeAssignmentsController : ControllerBase
             if (newKey is not null) TryDeleteSubmissionFile(newKey);
             return BadRequest(new { message = ex.Message });
         }
+        catch (InvalidOperationException ex)
+        {
+            if (newKey is not null) TryDeleteSubmissionFile(newKey);
+            return Conflict(new { message = ex.Message });
+        }
         catch
         {
             if (newKey is not null) TryDeleteSubmissionFile(newKey);
