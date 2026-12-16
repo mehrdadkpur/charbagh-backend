@@ -11,6 +11,8 @@ using Microsoft.EntityFrameworkCore;
 using Charbagh.Application.Abstractions.Security;
 using Charbagh.Infrastructure.Persistence.Context;
 using Charbagh.Domain.Entities.Education.StudentEducation;
+using Charbagh.Api.Authorization;
+using Charbagh.Domain.Enums;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Charbagh.Api.Controllers;
@@ -42,6 +44,60 @@ public sealed class PracticeAssignmentsController : ControllerBase
         _currentBranch = currentBranch;
         _environment = environment;
         _configuration = configuration;
+    }
+
+    [Authorize]
+    [HttpGet("session/{lessonSessionId:guid}")]
+    public async Task<IActionResult> GetBySession(Guid lessonSessionId, CancellationToken cancellationToken)
+    {
+        if (!_currentUser.IsAuthenticated || _currentUser.UserId == Guid.Empty || !_currentBranch.HasBranch)
+            return Unauthorized();
+
+        var session = await _context.LessonSessions
+            .AsNoTracking()
+            .Include(x => x.LessonAssignment)
+                .ThenInclude(x => x.Student)
+                    .ThenInclude(x => x.User)
+                        .ThenInclude(x => x.UserBranches)
+            .Include(x => x.LessonAssignment)
+                .ThenInclude(x => x.Teacher)
+                    .ThenInclude(x => x.User)
+                        .ThenInclude(x => x.UserBranches)
+            .FirstOrDefaultAsync(x => x.Id == lessonSessionId, cancellationToken);
+
+        if (session is null) return NotFound();
+        var assignment = session.LessonAssignment;
+        var studentInBranch = assignment.Student.User.UserBranches.Any(x => x.BranchId == _currentBranch.BranchId && x.IsActive);
+        var teacherInBranch = assignment.Teacher.User.UserBranches.Any(x => x.BranchId == _currentBranch.BranchId && x.IsActive);
+        var canRead = (assignment.Student.UserId == _currentUser.UserId && studentInBranch) ||
+                      (assignment.Teacher.UserId == _currentUser.UserId && teacherInBranch);
+        if (!canRead) return Forbid();
+
+        var practices = await _context.PracticeAssignments
+            .AsNoTracking()
+            .Where(x => x.LessonSessionId == lessonSessionId)
+            .OrderBy(x => x.DueDate)
+            .Select(x => new
+            {
+                x.Id,
+                x.LessonSessionId,
+                x.BookItemId,
+                Title = x.BookItem.Title,
+                x.FromReference,
+                x.ToReference,
+                x.Instruction,
+                x.DueDate,
+                Priority = (int)x.Priority,
+                SubmissionStatus = (int)x.SubmissionStatus,
+                x.SubmittedAt,
+                x.TeacherFeedback,
+                x.ReviewedAt,
+                x.AttachmentOriginalName,
+                x.AttachmentSizeBytes
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(practices);
     }
 
     [Authorize]
@@ -282,6 +338,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
 
     private sealed record PracticeAccessResult(PracticeAssignment? Practice, bool CanSubmit, bool CanReview, IActionResult? Error);
 
+    [HasPermission("PracticeAssignments", PermissionAction.Create)]
     [HttpPost]
     public async Task<IActionResult> Create( CreatePracticeAssignmentCommand command, CancellationToken cancellationToken)
     {
@@ -290,6 +347,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
         return CreatedAtAction( nameof(GetById), new { id = result.Id }, result);
     }
 
+    [HasPermission("PracticeAssignments", PermissionAction.View)]
     [HttpGet]
     public async Task<IActionResult> GetAll ( CancellationToken cancellationToken)
     {
@@ -298,6 +356,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
         return Ok(result);
     }
 
+    [HasPermission("PracticeAssignments", PermissionAction.View)]
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id , CancellationToken cancellationToken)
         {
@@ -305,6 +364,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
             return Ok(result);
         }
 
+    [HasPermission("PracticeAssignments", PermissionAction.Update)]
     [HttpPatch("{id:guid}/set-normal")]
     public async Task<IActionResult> SetNormal(Guid id  , CancellationToken cancellationToken)
     {
@@ -312,6 +372,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
         return Ok(result);
     }
 
+    [HasPermission("PracticeAssignments", PermissionAction.Update)]
     [HttpPatch("{id:guid}/set-high")]
     public async Task<IActionResult> SetAbsent(Guid id, CancellationToken cancellationToken)
     {
@@ -319,6 +380,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
         return Ok(result);
     }
 
+    [HasPermission("PracticeAssignments", PermissionAction.Update)]
     [HttpPatch("{id:guid}/set-low")]
     public async Task<IActionResult> SetLate(Guid id, CancellationToken cancellationToken)
     {
@@ -327,6 +389,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
     }
 
 
+    [HasPermission("PracticeAssignments", PermissionAction.Update)]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id,UpdatePracticeAssignmentCommand command, CancellationToken cancellationToken)
     {
