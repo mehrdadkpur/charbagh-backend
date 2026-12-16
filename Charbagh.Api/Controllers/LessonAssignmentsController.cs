@@ -323,7 +323,39 @@ public sealed class LessonAssignmentsController : ControllerBase
                         s.EndTime,
                         s.DurationMinutes,
                         Status = (int)s.Status,
-                        AttendanceStatus = s.Attendance == null ? (int?)null : (int)s.Attendance.Status
+                        AttendanceStatus = s.Attendance == null ? (int?)null : (int)s.Attendance.Status,
+                        PracticeAssignments = s.PracticeAssignments
+                            .OrderBy(p => p.DueDate)
+                            .Select(p => new
+                            {
+                                p.Id,
+                                Title = p.BookItem.Title,
+                                p.Instruction,
+                                p.DueDate,
+                                Priority = (int)p.Priority,
+                                p.FromReference,
+                                p.ToReference
+                            }),
+                        LessonContents = s.LessonContents
+                            .OrderBy(c => c.CreatedAt)
+                            .Select(c => new
+                            {
+                                c.Id,
+                                Title = c.BookItem.Title,
+                                Type = (int)c.Type,
+                                c.FromReference,
+                                c.ToReference,
+                                c.TeacherNote
+                            }),
+                        Evaluation = s.Evaluation == null ? null : new
+                        {
+                            PracticeStatus = (int)s.Evaluation.PracticeStatus,
+                            s.Evaluation.Score,
+                            s.Evaluation.Strengths,
+                            s.Evaluation.Weaknesses,
+                            s.Evaluation.TeacherComment,
+                            s.Evaluation.EvaluatedAt
+                        }
                     }),
                 TeachingPlans = x.TeachingPlans
                     .OrderBy(p => p.DisplayOrder)
