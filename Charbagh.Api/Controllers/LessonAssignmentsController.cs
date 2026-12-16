@@ -334,7 +334,13 @@ public sealed class LessonAssignmentsController : ControllerBase
                                 p.DueDate,
                                 Priority = (int)p.Priority,
                                 p.FromReference,
-                                p.ToReference
+                                p.ToReference,
+                                SubmissionStatus = (int)p.SubmissionStatus,
+                                p.SubmittedAt,
+                                p.TeacherFeedback,
+                                p.ReviewedAt,
+                                p.AttachmentOriginalName,
+                                p.AttachmentSizeBytes
                             }),
                         LessonContents = s.LessonContents
                             .OrderBy(c => c.CreatedAt)
