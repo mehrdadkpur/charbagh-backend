@@ -1,5 +1,10 @@
 ﻿using Charbagh.Api.Authorization;
+using Charbagh.Application.Abstractions.Security;
+using Charbagh.Application.Transactions.Create;
 using Charbagh.Domain.Enums;
+using Charbagh.Infrastructure.Persistence.Context;
+using Microsoft.EntityFrameworkCore;
+using System.Data;
 using Charbagh.Application.Payments.Create;
 using Charbagh.Application.Payments.GetAll;
 using Charbagh.Application.Payments.GetById;
@@ -15,10 +20,14 @@ namespace Charbagh.Api.Controllers;
 public sealed class PaymentsController : ControllerBase
 {
     private readonly ISender _sender;
+    private readonly CharbaghDbContext _context;
+    private readonly ICurrentUser _currentUser;
 
-    public PaymentsController(ISender sender)
+    public PaymentsController(ISender sender, CharbaghDbContext context, ICurrentUser currentUser)
     {
         _sender = sender;
+        _context = context;
+        _currentUser = currentUser;
     }
 
     [HasPermission("Payments", PermissionAction.Create)]
@@ -35,6 +44,46 @@ public sealed class PaymentsController : ControllerBase
             nameof(GetById),
             new { id = result.Id },
             result);
+    }
+
+    [HasPermission("Payments", PermissionAction.Create)]
+    [HttpPost("with-receipt")]
+    public async Task<IActionResult> CreateWithReceipt(
+        [FromBody] CreatePaymentWithReceiptRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (_currentUser.UserId == Guid.Empty)
+            return Unauthorized();
+
+        await using var dbTransaction = await _context.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable,
+            cancellationToken);
+
+        var payment = await _sender.Send(
+            new CreatePaymentCommand(
+                request.InvoiceId,
+                request.PaymentMethodId,
+                _currentUser.UserId,
+                request.Amount,
+                request.PaymentDate,
+                request.ReferenceNumber,
+                request.Note),
+            cancellationToken);
+
+        var transaction = await _sender.Send(
+            new CreateTransactionCommand(
+                payment.Id,
+                _currentUser.UserId,
+                TransactionType.PaymentReceived,
+                payment.Amount,
+                payment.PaymentDate,
+                payment.ReferenceNumber,
+                "ثبت دریافت وجه از جزئیات فاکتور؛ در انتظار تأیید وصول"),
+            cancellationToken);
+
+        await dbTransaction.CommitAsync(cancellationToken);
+
+        return Ok(new { Payment = payment, Transaction = transaction });
     }
 
     [HasPermission("Payments", PermissionAction.View)]
@@ -92,3 +141,10 @@ public sealed class PaymentsController : ControllerBase
         return Ok(result);
     }
 }
+public sealed record CreatePaymentWithReceiptRequest(
+    Guid InvoiceId,
+    Guid PaymentMethodId,
+    decimal Amount,
+    DateTime PaymentDate,
+    string? ReferenceNumber,
+    string? Note);
