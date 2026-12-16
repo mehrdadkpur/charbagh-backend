@@ -128,11 +128,12 @@ public sealed class PracticeAssignmentsController : ControllerBase
 
     [Authorize]
     [HttpPut("{id:guid}/submission")]
+    [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxSubmissionFileSize + 1024 * 1024)]
     public async Task<IActionResult> Submit(
         Guid id,
         [FromForm] string? submissionText,
-        [FromForm] IFormFile? file,
+        IFormFile? file,
         CancellationToken cancellationToken)
     {
         var access = await LoadPracticeForCurrentUser(id, cancellationToken);
