@@ -17,6 +17,9 @@ using Charbagh.Application.Teachers.Suspend;
 using Charbagh.Application.Teachers.Unblock;
 using Charbagh.Application.Teachers.Update;
 using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Charbagh.Infrastructure.Persistence.Context;
+using Charbagh.Application.Abstractions.Security;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Charbagh.Api.Controllers;
@@ -27,10 +30,14 @@ namespace Charbagh.Api.Controllers;
 public sealed class ParentsController : ControllerBase
 {
     private readonly IMediator _mediator;
+    private readonly CharbaghDbContext _context;
+    private readonly ICurrentUser _currentUser;
 
-    public ParentsController(IMediator mediator)
+    public ParentsController(IMediator mediator, CharbaghDbContext context, ICurrentUser currentUser)
     {
         _mediator = mediator;
+        _context = context;
+        _currentUser = currentUser;
     }
 
     [HttpPost]
@@ -59,6 +66,83 @@ public sealed class ParentsController : ControllerBase
             return Ok(result);
 
         }
+
+    [HttpGet("mine/children")]
+    public async Task<IActionResult> GetMyChildren(CancellationToken cancellationToken)
+    {
+        if (!_currentUser.IsAuthenticated || _currentUser.UserId == Guid.Empty)
+            return Unauthorized();
+
+        var parent = await _context.Parents
+            .AsNoTracking()
+            .Where(x => x.UserId == _currentUser.UserId && x.Status == ParentStatus.Active)
+            .Select(x => new { x.Id, x.User.FirstName, x.User.LastName })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (parent is null)
+            return NotFound(new { message = "پرونده والد فعالی برای این حساب پیدا نشد." });
+
+        var children = await _context.StudentParents
+            .AsNoTracking()
+            .Where(x => x.ParentId == parent.Id &&
+                x.Student.User.Status == UserStatus.Active)
+            .Select(x => new
+            {
+                StudentId = x.Student.Id,
+                x.Student.StudentCode,
+                x.Student.Status,
+                FirstName = x.Student.User.FirstName,
+                LastName = x.Student.User.LastName,
+                Relationship = (int)x.Relationship,
+                Assignments = x.Student.LessonAssignments
+                    .OrderByDescending(a => a.StartDate)
+                    .Select(a => new
+                    {
+                        a.Id,
+                        a.StartDate,
+                        a.EndDate,
+                        Status = (int)a.Status,
+                        InstrumentName = a.Instrument.Name,
+                        BookTitle = a.Book.Title,
+                        TeacherName = a.Teacher.User.FirstName + " " + a.Teacher.User.LastName,
+                        Sessions = a.LessonSessions
+                            .OrderBy(s => s.SessionDate)
+                            .Select(s => new
+                            {
+                                s.Id,
+                                s.SessionDate,
+                                s.StartTime,
+                                s.DurationMinutes,
+                                Status = (int)s.Status,
+                                AttendanceStatus = s.Attendance == null ? (int?)null : (int)s.Attendance.Status,
+                                PracticeAssignments = s.PracticeAssignments.Select(p => new
+                                {
+                                    p.Id,
+                                    Title = p.BookItem.Title,
+                                    p.Instruction,
+                                    p.DueDate,
+                                    Priority = (int)p.Priority
+                                }),
+                                Evaluation = s.Evaluation == null ? null : new
+                                {
+                                    PracticeStatus = (int)s.Evaluation.PracticeStatus,
+                                    s.Evaluation.Score,
+                                    s.Evaluation.Strengths,
+                                    s.Evaluation.Weaknesses,
+                                    s.Evaluation.TeacherComment,
+                                    s.Evaluation.EvaluatedAt
+                                }
+                            })
+                    })
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(new
+        {
+            Parent = new { parent.Id, parent.FirstName, parent.LastName },
+            Children = children
+        });
+    }
 
     [HttpPatch("{id:guid}/activate")]
     [HasPermission("Parents", PermissionAction.Manage)]
