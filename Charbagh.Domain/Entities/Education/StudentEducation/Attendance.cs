@@ -80,6 +80,32 @@ namespace Charbagh.Domain.Entities.Education.StudentEducation
             return attendance;
         }
 
+        public void Record(
+            AttendanceStatus status,
+            DateTime? checkInAt,
+            DateTime? checkOutAt,
+            string? reason,
+            string? note,
+            Guid recordedByUserId)
+        {
+            if (!Enum.IsDefined(typeof(AttendanceStatus), status))
+                throw new ArgumentOutOfRangeException(nameof(status), "Attendance status is invalid.");
+
+            if (recordedByUserId == Guid.Empty)
+                throw new ArgumentException("Recorder is required.", nameof(recordedByUserId));
+
+            ValidateTimes(checkInAt, checkOutAt);
+
+            Status = status;
+            CheckInAt = status == AttendanceStatus.Absent || status == AttendanceStatus.Excused ? null : checkInAt;
+            CheckOutAt = status == AttendanceStatus.Absent || status == AttendanceStatus.Excused ? null : checkOutAt;
+            Reason = reason?.Trim();
+            Note = note?.Trim();
+            RecordedByUserId = recordedByUserId;
+            RecordedAt = DateTime.UtcNow;
+            MarkAsUpdated();
+        }
+
         public void Update(
             DateTime? checkInAt,
             DateTime? checkOutAt,
