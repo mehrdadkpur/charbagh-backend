@@ -49,7 +49,19 @@ public sealed class AttendancesController : ControllerBase
     [HasPermission("Attendance", PermissionAction.Create)]
     public async Task<IActionResult> Create(CreateAttendanceCommand command, CancellationToken cancellationToken)
     {
-        var result = await _mediator.Send(command, cancellationToken);
+        if (!_currentBranch.HasBranch || !_currentUser.IsAuthenticated)
+            return BadRequest(new { message = "شعبه یا کاربر فعال مشخص نیست." });
+
+        var sessionInBranch = await _context.LessonSessions
+            .AnyAsync(x => x.Id == command.LessonSessionId &&
+                x.LessonAssignment.Student.User.UserBranches.Any(branch =>
+                    branch.BranchId == _currentBranch.BranchId && branch.IsActive),
+                cancellationToken);
+        if (!sessionInBranch)
+            return NotFound(new { message = "جلسه در شعبه فعال پیدا نشد." });
+
+        var result = await _mediator.Send(
+            command with { RecordedByUserId = _currentUser.UserId }, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
     }
 
@@ -57,7 +69,19 @@ public sealed class AttendancesController : ControllerBase
     [HasPermission("Attendance", PermissionAction.View)]
     public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
     {
-        var result = await _mediator.Send(new GetAllAttendancesQuery(), cancellationToken);
+        if (!_currentBranch.HasBranch)
+            return BadRequest(new { message = "ابتدا شعبه فعال را انتخاب کنید." });
+
+        var result = await _context.Attendances.AsNoTracking()
+            .Where(x => x.LessonSession.LessonAssignment.Student.User.UserBranches.Any(branch =>
+                branch.BranchId == _currentBranch.BranchId && branch.IsActive))
+            .OrderByDescending(x => x.RecordedAt)
+            .Select(x => new
+            {
+                x.Id, x.LessonSessionId, x.Status, x.CheckInAt, x.CheckOutAt,
+                x.Reason, x.Note, x.RecordedByUserId, x.RecordedAt
+            })
+            .ToListAsync(cancellationToken);
         return Ok(result);
     }
 
@@ -65,6 +89,8 @@ public sealed class AttendancesController : ControllerBase
     [HasPermission("Attendance", PermissionAction.View)]
     public async Task<IActionResult> GetByLessonSession(Guid lessonSessionId, CancellationToken cancellationToken)
     {
+        if (!await IsAttendanceSessionInActiveBranch(lessonSessionId, cancellationToken))
+            return NotFound();
         var result = await _mediator.Send(new GetAttendanceByLessonSessionQuery(lessonSessionId), cancellationToken);
         return result is null ? NotFound() : Ok(result);
     }
@@ -73,6 +99,12 @@ public sealed class AttendancesController : ControllerBase
     [HasPermission("Attendance", PermissionAction.View)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
     {
+        var lessonSessionId = await _context.Attendances.AsNoTracking()
+            .Where(x => x.Id == id)
+            .Select(x => (Guid?)x.LessonSessionId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (lessonSessionId is null || !await IsAttendanceSessionInActiveBranch(lessonSessionId.Value, cancellationToken))
+            return NotFound();
         var result = await _mediator.Send(new GetAttendanceByIdQuery(id), cancellationToken);
         return result is null ? NotFound() : Ok(result);
     }
@@ -181,6 +213,8 @@ public sealed class AttendancesController : ControllerBase
     [HasPermission("Attendance", PermissionAction.Update)]
     public async Task<IActionResult> SetPresent(Guid id, CancellationToken cancellationToken)
     {
+        if (!await IsAttendanceInActiveBranch(id, cancellationToken))
+            return NotFound();
         var result = await _mediator.Send(new SetPresentAttendanceCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -189,6 +223,8 @@ public sealed class AttendancesController : ControllerBase
     [HasPermission("Attendance", PermissionAction.Update)]
     public async Task<IActionResult> SetAbsent(Guid id, CancellationToken cancellationToken)
     {
+        if (!await IsAttendanceInActiveBranch(id, cancellationToken))
+            return NotFound();
         var result = await _mediator.Send(new SetAbsentAttendanceCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -197,6 +233,8 @@ public sealed class AttendancesController : ControllerBase
     [HasPermission("Attendance", PermissionAction.Update)]
     public async Task<IActionResult> SetLate(Guid id, CancellationToken cancellationToken)
     {
+        if (!await IsAttendanceInActiveBranch(id, cancellationToken))
+            return NotFound();
         var result = await _mediator.Send(new SetLateAttendanceCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -205,6 +243,8 @@ public sealed class AttendancesController : ControllerBase
     [HasPermission("Attendance", PermissionAction.Update)]
     public async Task<IActionResult> SetExcuse(Guid id, CancellationToken cancellationToken)
     {
+        if (!await IsAttendanceInActiveBranch(id, cancellationToken))
+            return NotFound();
         var result = await _mediator.Send(new SetExcuseAttendanceCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -216,8 +256,33 @@ public sealed class AttendancesController : ControllerBase
         if (id != command.Id)
             return BadRequest();
 
+        if (!await IsAttendanceInActiveBranch(id, cancellationToken))
+            return NotFound();
         var result = await _mediator.Send(command, cancellationToken);
         return Ok(result);
+    }
+
+    private async Task<bool> IsAttendanceSessionInActiveBranch(Guid lessonSessionId, CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch)
+            return false;
+
+        return await _context.LessonSessions.AsNoTracking()
+            .AnyAsync(x => x.Id == lessonSessionId &&
+                x.LessonAssignment.Student.User.UserBranches.Any(branch =>
+                    branch.BranchId == _currentBranch.BranchId && branch.IsActive),
+                cancellationToken);
+    }
+
+    private async Task<bool> IsAttendanceInActiveBranch(Guid attendanceId, CancellationToken cancellationToken)
+    {
+        var lessonSessionId = await _context.Attendances.AsNoTracking()
+            .Where(x => x.Id == attendanceId)
+            .Select(x => (Guid?)x.LessonSessionId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return lessonSessionId.HasValue &&
+            await IsAttendanceSessionInActiveBranch(lessonSessionId.Value, cancellationToken);
     }
 }
 
