@@ -136,7 +136,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
             throw;
         }
 
-        if (!string.IsNullOrWhiteSpace(previousKey) && previousKey != newKey)
+        if (newKey is not null && !string.IsNullOrWhiteSpace(previousKey) && previousKey != newKey)
             TryDeleteSubmissionFile(previousKey);
 
         return Ok(new
