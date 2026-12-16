@@ -24,7 +24,9 @@ public sealed class PracticeAssignmentConfiguration : IEntityTypeConfiguration<P
 
         builder.HasIndex(x => x.BookItemId);
 
-        builder.Property(x => x.SubmissionStatus).HasDefaultValue(PracticeSubmissionStatus.NotSubmitted);
+        builder.Property(x => x.SubmissionStatus)
+            .HasDefaultValue(PracticeSubmissionStatus.NotSubmitted)
+            .HasSentinel((PracticeSubmissionStatus)0);
         builder.Property(x => x.AttachmentKey).HasMaxLength(200);
         builder.Property(x => x.AttachmentOriginalName).HasMaxLength(255);
         builder.Property(x => x.AttachmentContentType).HasMaxLength(120);
