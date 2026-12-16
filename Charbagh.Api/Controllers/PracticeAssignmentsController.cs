@@ -140,6 +140,9 @@ public sealed class PracticeAssignmentsController : ControllerBase
         if (!access.CanSubmit) return Forbid();
 
         var practice = access.Practice!;
+        if (submissionText?.Length > 10000)
+            return BadRequest(new { message = "توضیح تمرین نمی‌تواند بیش از ۱۰٬۰۰۰ نویسه باشد." });
+
         string? newKey = null;
         string? previousKey = null;
         var attachmentKey = practice.AttachmentKey;
@@ -163,6 +166,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
             newKey = Guid.NewGuid().ToString("N") + extension;
             attachmentKey = newKey;
             originalName = Path.GetFileName(file.FileName);
+            if (originalName.Length > 255) originalName = originalName[..255];
             contentType = safeContentType;
             sizeBytes = file.Length;
         }
