@@ -42,7 +42,7 @@ public sealed class DashboardController : ControllerBase
     }
 
     [HttpGet("education-overview")]
-    public async Task<IActionResult> GetEducationOverview(CancellationToken cancellationToken)
+    public async Task<IActionResult> GetEducationOverview(\n        [FromQuery] DateOnly? date,\n        CancellationToken cancellationToken)
     {
         if (!_currentUser.IsAuthenticated || _currentUser.UserId == Guid.Empty)
             return Unauthorized();
@@ -116,9 +116,9 @@ public sealed class DashboardController : ControllerBase
             .AsNoTracking()
             .Where(x => assignments.Any(a => a.Id == x.LessonAssignmentId));
 
-        var today = DateTime.UtcNow.Date;
+        var today = (date ?? DateOnly.FromDateTime(DateTime.UtcNow)).ToDateTime(TimeOnly.MinValue);\n        var tomorrow = today.AddDays(1);
         var todaySessions = canViewSessions
-            ? await sessions.CountAsync(x => x.SessionDate.Date == today &&
+            ? await sessions.CountAsync(x => x.SessionDate >= today && x.SessionDate < tomorrow &&
                 x.Status == LessonSessionStatus.Scheduled, cancellationToken)
             : 0;
 
