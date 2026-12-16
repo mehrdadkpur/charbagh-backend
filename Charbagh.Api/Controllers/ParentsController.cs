@@ -121,7 +121,11 @@ public sealed class ParentsController : ControllerBase
                                     Title = p.BookItem.Title,
                                     p.Instruction,
                                     p.DueDate,
-                                    Priority = (int)p.Priority
+                                    Priority = (int)p.Priority,
+                                    SubmissionStatus = (int)p.SubmissionStatus,
+                                    p.SubmittedAt,
+                                    p.TeacherFeedback,
+                                    p.ReviewedAt
                                 }),
                                 Evaluation = s.Evaluation == null ? null : new
                                 {
