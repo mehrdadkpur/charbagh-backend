@@ -218,6 +218,12 @@ internal static class PermissionDefinitions
         new("Discounts", "discounts.update", PermissionAction.Update, "ویرایش تخفیف"),
         new("Discounts", "discounts.delete", PermissionAction.Delete, "حذف تخفیف"),
 
+        // Finance - Expenses
+        new("Expenses", "expenses.view", PermissionAction.View, "مشاهده هزینه‌ها"),
+        new("Expenses", "expenses.create", PermissionAction.Create, "ثبت هزینه"),
+        new("Expenses", "expenses.update", PermissionAction.Update, "ویرایش و پرداخت هزینه"),
+        new("Expenses", "expenses.approve", PermissionAction.Approve, "تأیید یا رد هزینه"),
+
         // Finance - Discount types
         new("DiscountTypes", "discount-types.view", PermissionAction.View, "مشاهده انواع تخفیف"),
         new("DiscountTypes", "discount-types.create", PermissionAction.Create, "ایجاد نوع تخفیف"),
