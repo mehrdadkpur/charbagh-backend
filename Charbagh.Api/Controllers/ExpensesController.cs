@@ -205,6 +205,166 @@ public sealed class ExpensesController : ControllerBase
             expense.ReceiptOriginalName ?? "expense-receipt");
     }
 
+    [HttpGet("budgets")]
+    [HasPermission("Expenses", PermissionAction.View)]
+    public async Task<IActionResult> GetBudgets([FromQuery] int year, [FromQuery] int month, CancellationToken cancellationToken)
+    {
+        if (!await HasBranchAccessAsync(cancellationToken)) return Forbid();
+        if (year < 1400 || year > 1600 || month < 1 || month > 12)
+            return BadRequest("سال و ماه شمسی معتبر نیست.");
+
+        var calendar = new System.Globalization.PersianCalendar();
+        DateTime from;
+        DateTime to;
+        try
+        {
+            from = calendar.ToDateTime(year, month, 1, 0, 0, 0, 0);
+            to = calendar.AddMonths(from, 1);
+        }
+        catch (ArgumentOutOfRangeException) { return BadRequest("دوره بودجه معتبر نیست."); }
+
+        var budgets = await _context.ExpenseBudgets.AsNoTracking()
+            .Where(x => x.BranchId == _currentBranch.BranchId && x.Year == year && x.Month == month)
+            .ToListAsync(cancellationToken);
+        var actuals = await _context.Expenses.AsNoTracking()
+            .Where(x => x.BranchId == _currentBranch.BranchId &&
+                x.ExpenseDate >= from && x.ExpenseDate < to &&
+                (x.Status == ExpenseStatus.Approved || x.Status == ExpenseStatus.Paid))
+            .GroupBy(x => x.Category)
+            .Select(g => new { Category = g.Key, Amount = g.Sum(x => x.Amount) })
+            .ToListAsync(cancellationToken);
+
+        return Ok(budgets.Select(x =>
+        {
+            var spent = actuals.FirstOrDefault(a => a.Category == x.Category)?.Amount ?? 0m;
+            return new
+            {
+                x.Id, category = (int)x.Category, x.Year, x.Month,
+                limitAmount = x.LimitAmount, spentAmount = spent,
+                remainingAmount = x.LimitAmount - spent,
+                usagePercent = x.LimitAmount == 0 ? 0 : Math.Round(spent / x.LimitAmount * 100, 1),
+                isExceeded = spent > x.LimitAmount
+            };
+        }).OrderBy(x => x.category));
+    }
+
+    [HttpPut("budgets")]
+    [HasPermission("Expenses", PermissionAction.Update)]
+    public async Task<IActionResult> SaveBudget([FromBody] SaveExpenseBudgetRequest request, CancellationToken cancellationToken)
+    {
+        if (!await HasBranchAccessAsync(cancellationToken)) return Forbid();
+        if (request.Year < 1400 || request.Year > 1600 || request.Month < 1 || request.Month > 12 ||
+            !Enum.IsDefined(request.Category) || request.LimitAmount <= 0)
+            return BadRequest("اطلاعات بودجه معتبر نیست.");
+
+        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var budget = await _context.ExpenseBudgets.FirstOrDefaultAsync(x =>
+            x.BranchId == _currentBranch.BranchId && x.Category == request.Category &&
+            x.Year == request.Year && x.Month == request.Month, cancellationToken);
+        try
+        {
+            if (budget is null)
+                _context.ExpenseBudgets.Add(ExpenseBudget.Create(_currentBranch.BranchId,
+                    request.Category, request.Year, request.Month, request.LimitAmount));
+            else
+                budget.ChangeLimit(request.LimitAmount);
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return Ok(new { message = "بودجه ذخیره شد." });
+        }
+        catch (DbUpdateException)
+        {
+            return Conflict("بودجه این دسته‌بندی هم‌زمان در حال ویرایش است؛ فهرست را تازه‌سازی کنید.");
+        }
+        catch (ArgumentException ex) { return BadRequest(ex.Message); }
+    }
+
+    [HttpGet("recurrences")]
+    [HasPermission("Expenses", PermissionAction.View)]
+    public async Task<IActionResult> GetRecurrences(CancellationToken cancellationToken)
+    {
+        if (!await HasBranchAccessAsync(cancellationToken)) return Forbid();
+        var rows = await _context.ExpenseRecurrences.AsNoTracking()
+            .Where(x => x.BranchId == _currentBranch.BranchId)
+            .OrderBy(x => x.IsActive ? 0 : 1).ThenBy(x => x.NextDueDate)
+            .ToListAsync(cancellationToken);
+        return Ok(rows.Select(x => new
+        {
+            x.Id, x.Title, category = (int)x.Category, x.Amount,
+            frequency = (int)x.Frequency, frequencyName = x.Frequency.ToString(),
+            x.NextDueDate, x.EndDate, x.Description, x.IsActive, x.LastGeneratedAt
+        }));
+    }
+
+    [HttpPost("recurrences")]
+    [HasPermission("Expenses", PermissionAction.Create)]
+    public async Task<IActionResult> CreateRecurrence([FromBody] CreateExpenseRecurrenceRequest request, CancellationToken cancellationToken)
+    {
+        if (!await HasBranchAccessAsync(cancellationToken)) return Forbid();
+        try
+        {
+            var recurrence = ExpenseRecurrence.Create(_currentBranch.BranchId, request.Title,
+                request.Category, request.Amount, request.Frequency, request.FirstDueDate,
+                request.EndDate, request.Description, _currentUser.UserId);
+            _context.ExpenseRecurrences.Add(recurrence);
+            await _context.SaveChangesAsync(cancellationToken);
+            return CreatedAtAction(nameof(GetRecurrences), new { }, new { recurrence.Id });
+        }
+        catch (ArgumentException ex) { return BadRequest(ex.Message); }
+    }
+
+    [HttpPost("recurrences/{id:guid}/deactivate")]
+    [HasPermission("Expenses", PermissionAction.Update)]
+    public async Task<IActionResult> DeactivateRecurrence(Guid id, CancellationToken cancellationToken)
+    {
+        if (!await HasBranchAccessAsync(cancellationToken)) return Forbid();
+        var recurrence = await _context.ExpenseRecurrences.FirstOrDefaultAsync(
+            x => x.Id == id && x.BranchId == _currentBranch.BranchId, cancellationToken);
+        if (recurrence is null) return NotFound();
+        recurrence.Deactivate();
+        await _context.SaveChangesAsync(cancellationToken);
+        return Ok(new { message = "الگوی هزینه غیرفعال شد." });
+    }
+
+    [HttpPost("recurrences/generate-due")]
+    [HasPermission("Expenses", PermissionAction.Create)]
+    public async Task<IActionResult> GenerateDueRecurrences(CancellationToken cancellationToken)
+    {
+        if (!await HasBranchAccessAsync(cancellationToken)) return Forbid();
+        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var today = DateTime.UtcNow.Date;
+        var templates = await _context.ExpenseRecurrences
+            .Where(x => x.BranchId == _currentBranch.BranchId && x.IsActive && x.NextDueDate <= today)
+            .OrderBy(x => x.NextDueDate).ToListAsync(cancellationToken);
+
+        var generated = new List<Guid>();
+        foreach (var template in templates)
+        {
+            var safety = 0;
+            while (template.IsActive && template.NextDueDate <= today && safety++ < 24)
+            {
+                var periodKey = template.NextDueDate.ToString("yyyyMMdd");
+                var exists = await _context.Expenses.AnyAsync(x =>
+                    x.RecurrenceId == template.Id && x.RecurrencePeriodKey == periodKey, cancellationToken);
+                if (!exists)
+                {
+                    var expense = Expense.Create(template.BranchId, template.Title, template.Category,
+                        template.Amount, template.NextDueDate, _currentUser.UserId, template.Description);
+                    expense.SetRecurrenceSource(template.Id, periodKey);
+                    expense.Submit();
+                    _context.Expenses.Add(expense);
+                    generated.Add(expense.Id);
+                }
+                template.Advance();
+            }
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return Ok(new { generatedCount = generated.Count, expenseIds = generated,
+            message = generated.Count == 0 ? "هزینه سررسیدشده‌ای وجود نداشت." : "هزینه‌های تکرارشونده در انتظار تأیید ایجاد شدند." });
+    }
+
     private async Task<IActionResult> ChangeStatusAsync(
         Guid id,
         Action<Expense> change,
@@ -345,3 +505,7 @@ public sealed class UpdateExpenseRequest
 }
 
 public sealed record RejectExpenseRequest(string Reason);
+
+public sealed record SaveExpenseBudgetRequest(ExpenseCategory Category, int Year, int Month, decimal LimitAmount);
+public sealed record CreateExpenseRecurrenceRequest(string Title, ExpenseCategory Category, decimal Amount,
+    ExpenseRecurrenceFrequency Frequency, DateTime FirstDueDate, DateTime? EndDate, string? Description);
