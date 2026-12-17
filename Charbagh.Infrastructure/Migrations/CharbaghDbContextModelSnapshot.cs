@@ -631,6 +631,72 @@ namespace Charbagh.Infrastructure.Migrations
                     b.ToTable("Attendances", (string)null);
                 });
 
+            modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.EnrollmentRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ExperienceLevel")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<Guid>("InstrumentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("LessonAssignmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("PreferredSchedule")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("ReviewNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("ReviewedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ReviewedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("TeacherId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InstrumentId");
+
+                    b.HasIndex("LessonAssignmentId")
+                        .IsUnique()
+                        .HasFilter("[LessonAssignmentId] IS NOT NULL");
+
+                    b.HasIndex("TeacherId");
+
+                    b.HasIndex("StudentId", "InstrumentId")
+                        .IsUnique()
+                        .HasFilter("[Status] IN (1, 2, 3)");
+
+                    b.ToTable("EnrollmentRequests", (string)null);
+                });
+
             modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.Evaluation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -677,32 +743,6 @@ namespace Charbagh.Infrastructure.Migrations
                     b.ToTable("Evaluations", (string)null);
                 });
 
-            modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.EnrollmentRequest", b =>
-                {
-                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
-                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
-                    b.Property<string>("ExperienceLevel").HasMaxLength(40).HasColumnType("nvarchar(40)");
-                    b.Property<Guid>("InstrumentId").HasColumnType("uniqueidentifier");
-                    b.Property<Guid?>("LessonAssignmentId").HasColumnType("uniqueidentifier");
-                    b.Property<string>("Notes").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
-                    b.Property<string>("PreferredSchedule").HasMaxLength(300).HasColumnType("nvarchar(300)");
-                    b.Property<Guid?>("ReviewedByUserId").HasColumnType("uniqueidentifier");
-                    b.Property<DateTime?>("ReviewedAt").HasColumnType("datetime2");
-                    b.Property<string>("ReviewNotes").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
-                    b.Property<Guid>("StudentId").HasColumnType("uniqueidentifier");
-                    b.Property<int>("Status").HasColumnType("int");
-                    b.Property<Guid?>("TeacherId").HasColumnType("uniqueidentifier");
-                    b.Property<DateTime?>("UpdatedAt").HasColumnType("datetime2");
-                    b.HasKey("Id");
-                    b.HasIndex("InstrumentId");
-                    b.HasIndex("LessonAssignmentId").IsUnique().HasFilter("[LessonAssignmentId] IS NOT NULL");
-                    b.HasIndex("StudentId", "InstrumentId")
-                        .IsUnique()
-                        .HasFilter("[Status] IN (1, 2, 3)");
-                    b.HasIndex("TeacherId");
-                    b.ToTable("EnrollmentRequests", (string)null);
-                });
-
             modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.LessonAssignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -724,10 +764,10 @@ namespace Charbagh.Infrastructure.Migrations
                     b.Property<string>("Notes")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<int>("PaymentPlan")
+                    b.Property<int?>("PackageSessionCount")
                         .HasColumnType("int");
 
-                    b.Property<int?>("PackageSessionCount")
+                    b.Property<int>("PaymentPlan")
                         .HasColumnType("int");
 
                     b.Property<decimal>("SessionFee")
@@ -859,9 +899,6 @@ namespace Charbagh.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("BookItemId")
-                        .HasColumnType("uniqueidentifier");
-
                     b.Property<string>("AttachmentContentType")
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
@@ -877,6 +914,9 @@ namespace Charbagh.Infrastructure.Migrations
                     b.Property<long?>("AttachmentSizeBytes")
                         .HasColumnType("bigint");
 
+                    b.Property<Guid>("BookItemId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -889,29 +929,31 @@ namespace Charbagh.Infrastructure.Migrations
                     b.Property<string>("Instruction")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid>("LessonSessionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("ReviewedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<Guid?>("ReviewedByUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("SubmissionStatus")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<string>("SubmissionText")
                         .HasColumnType("nvarchar(max)");
-
-                    b.Property<int>("SubmissionStatus")
-                        .HasColumnType("int");
 
                     b.Property<DateTime?>("SubmittedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<string>("TeacherFeedback")
                         .HasColumnType("nvarchar(max)");
-
-                    b.Property<Guid>("LessonSessionId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<int>("Priority")
-                        .HasColumnType("int");
 
                     b.Property<string>("ToReference")
                         .HasColumnType("nvarchar(max)");
@@ -1766,10 +1808,10 @@ namespace Charbagh.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("NationalIdentificationNumber")
+                    b.HasIndex("Mobile")
                         .IsUnique();
 
-                    b.HasIndex("Mobile")
+                    b.HasIndex("NationalIdentificationNumber")
                         .IsUnique();
 
                     b.HasIndex("NationalityId");
@@ -2304,6 +2346,39 @@ namespace Charbagh.Infrastructure.Migrations
                     b.Navigation("RecordedByUser");
                 });
 
+            modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.EnrollmentRequest", b =>
+                {
+                    b.HasOne("Charbagh.Domain.Entities.Education.EducationCatalog.Instrument", "Instrument")
+                        .WithMany()
+                        .HasForeignKey("InstrumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Charbagh.Domain.Entities.Education.StudentEducation.LessonAssignment", "LessonAssignment")
+                        .WithOne()
+                        .HasForeignKey("Charbagh.Domain.Entities.Education.StudentEducation.EnrollmentRequest", "LessonAssignmentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Charbagh.Domain.Entities.People.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Charbagh.Domain.Entities.People.Teacher", "Teacher")
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Instrument");
+
+                    b.Navigation("LessonAssignment");
+
+                    b.Navigation("Student");
+
+                    b.Navigation("Teacher");
+                });
+
             modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.Evaluation", b =>
                 {
                     b.HasOne("Charbagh.Domain.Entities.Identity.User", "EvaluatedByUser")
@@ -2321,32 +2396,6 @@ namespace Charbagh.Infrastructure.Migrations
                     b.Navigation("EvaluatedByUser");
 
                     b.Navigation("LessonSession");
-                });
-
-            modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.EnrollmentRequest", b =>
-                {
-                    b.HasOne("Charbagh.Domain.Entities.Education.StudentEducation.LessonAssignment", "LessonAssignment")
-                        .WithOne()
-                        .HasForeignKey("Charbagh.Domain.Entities.Education.StudentEducation.EnrollmentRequest", "LessonAssignmentId")
-                        .OnDelete(DeleteBehavior.Restrict);
-                    b.HasOne("Charbagh.Domain.Entities.Education.EducationCatalog.Instrument", "Instrument")
-                        .WithMany()
-                        .HasForeignKey("InstrumentId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                    b.HasOne("Charbagh.Domain.Entities.People.Student", "Student")
-                        .WithMany()
-                        .HasForeignKey("StudentId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-                    b.HasOne("Charbagh.Domain.Entities.People.Teacher", "Teacher")
-                        .WithMany()
-                        .HasForeignKey("TeacherId")
-                        .OnDelete(DeleteBehavior.Restrict);
-                    b.Navigation("Instrument");
-                    b.Navigation("LessonAssignment");
-                    b.Navigation("Student");
-                    b.Navigation("Teacher");
                 });
 
             modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.LessonAssignment", b =>
