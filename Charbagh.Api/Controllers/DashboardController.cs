@@ -170,4 +170,130 @@ public sealed class DashboardController : ControllerBase
             UpcomingSessions = upcomingSessions
         });
     }
+
+    [HttpGet("student-progress")]
+    public async Task<IActionResult> GetStudentProgress(
+        [FromQuery] string? search,
+        CancellationToken cancellationToken)
+    {
+        if (!_currentUser.IsAuthenticated || _currentUser.UserId == Guid.Empty)
+            return Unauthorized();
+
+        if (!_currentBranch.HasBranch || _currentUser.UserBranchRoleId is null)
+            return BadRequest(new { message = "ابتدا شعبه و نقش فعال را انتخاب کنید." });
+
+        var branchId = _currentBranch.BranchId;
+        var roleId = _currentUser.UserBranchRoleId.Value;
+        var roleName = await _context.UserBranchRoles
+            .AsNoTracking()
+            .Where(x => x.Id == roleId && x.UserBranch.UserId == _currentUser.UserId &&
+                        x.UserBranch.BranchId == branchId && x.IsActive &&
+                        x.UserBranch.IsActive && x.Role.IsActive)
+            .Select(x => x.Role.Name)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (roleName is null)
+            return Forbid();
+
+        var isTeacher = string.Equals(roleName, "Teacher", StringComparison.OrdinalIgnoreCase);
+        var isStudent = string.Equals(roleName, "Student", StringComparison.OrdinalIgnoreCase);
+        var canViewAssignments = await _permissionChecker.HasPermissionAsync(
+            _currentUser.UserId, branchId, "LessonAssignments",
+            PermissionAction.View, cancellationToken, roleId);
+
+        if (!isTeacher && !isStudent && !canViewAssignments)
+            return Forbid();
+
+        var query = _context.LessonAssignments
+            .AsNoTracking()
+            .Where(x => x.Student.User.UserBranches.Any(ub =>
+                ub.BranchId == branchId && ub.IsActive));
+
+        if (isTeacher)
+            query = query.Where(x => x.Teacher.UserId == _currentUser.UserId);
+        else if (isStudent)
+            query = query.Where(x => x.Student.UserId == _currentUser.UserId);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x =>
+                (x.Student.User.FirstName + " " + x.Student.User.LastName).Contains(term) ||
+                x.Instrument.Name.Contains(term) ||
+                x.Teacher.User.FirstName.Contains(term) ||
+                x.Teacher.User.LastName.Contains(term));
+        }
+
+        var assignments = await query
+            .Include(x => x.Student).ThenInclude(x => x.User)
+            .Include(x => x.Teacher).ThenInclude(x => x.User)
+            .Include(x => x.Instrument)
+            .Include(x => x.Book)
+            .Include(x => x.LessonSessions).ThenInclude(x => x.Attendance)
+            .Include(x => x.LessonSessions).ThenInclude(x => x.Evaluation)
+            .Include(x => x.LessonSessions).ThenInclude(x => x.PracticeAssignments)
+            .OrderByDescending(x => x.Status == LessonAssignmentStatus.Active)
+            .ThenByDescending(x => x.StartDate)
+            .Take(250)
+            .ToListAsync(cancellationToken);
+
+        var result = assignments.Select(assignment =>
+        {
+            var sessions = assignment.LessonSessions
+                .OrderBy(x => x.SessionDate)
+                .ToList();
+            var completedSessions = sessions.Where(x => x.Status == LessonSessionStatus.Completed).ToList();
+            var evaluated = sessions.Where(x => x.Evaluation is not null).ToList();
+            var scores = evaluated.Where(x => x.Evaluation!.Score.HasValue)
+                .Select(x => x.Evaluation!.Score!.Value).ToList();
+            var practices = sessions.SelectMany(x => x.PracticeAssignments).ToList();
+
+            return new
+            {
+                AssignmentId = assignment.Id,
+                StudentId = assignment.StudentId,
+                StudentName = (assignment.Student.User.FirstName + " " + assignment.Student.User.LastName).Trim(),
+                TeacherName = (assignment.Teacher.User.FirstName + " " + assignment.Teacher.User.LastName).Trim(),
+                InstrumentName = assignment.Instrument.Name,
+                BookTitle = assignment.Book.Title,
+                AssignmentStatus = (int)assignment.Status,
+                assignment.StartDate,
+                assignment.EndDate,
+                TotalSessions = sessions.Count,
+                CompletedSessions = completedSessions.Count,
+                ScheduledSessions = sessions.Count(x => x.Status == LessonSessionStatus.Scheduled),
+                StudentAbsentSessions = sessions.Count(x => x.Status == LessonSessionStatus.StudentAbsent),
+                TeacherAbsentSessions = sessions.Count(x => x.Status == LessonSessionStatus.TeacherAbsent),
+                AttendanceRecorded = sessions.Count(x => x.Attendance is not null),
+                PresentSessions = sessions.Count(x => x.Attendance is not null &&
+                    (int)x.Attendance.Status == 1),
+                LateSessions = sessions.Count(x => x.Attendance is not null &&
+                    (int)x.Attendance.Status == 3),
+                AverageScore = scores.Count == 0 ? (double?)null : Math.Round(scores.Average(), 1),
+                EvaluatedSessions = evaluated.Count,
+                PracticeCount = practices.Count,
+                SubmittedPractices = practices.Count(x => (int)x.SubmissionStatus != 1),
+                AcceptedPractices = practices.Count(x => (int)x.SubmissionStatus == 4),
+                PendingPracticeReviews = practices.Count(x => (int)x.SubmissionStatus == 2),
+                RecentEvaluations = evaluated
+                    .OrderByDescending(x => x.Evaluation!.EvaluatedAt)
+                    .Take(8)
+                    .Select(x => new
+                    {
+                        x.Id,
+                        x.SessionDate,
+                        Score = x.Evaluation!.Score,
+                        PracticeStatus = (int)x.Evaluation.PracticeStatus,
+                        x.Evaluation.Strengths,
+                        x.Evaluation.Weaknesses,
+                        x.Evaluation.TeacherComment,
+                        x.Evaluation.EvaluatedAt
+                    })
+                    .ToList()
+            };
+        }).ToList();
+
+        return Ok(result);
+    }
+
 }
