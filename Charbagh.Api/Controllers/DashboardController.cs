@@ -313,6 +313,255 @@ public sealed class DashboardController : ControllerBase
         });
     }
 
+    [HttpGet("education-finance-report")]
+    public async Task<IActionResult> GetEducationFinanceReport(
+        [FromQuery] string? search,
+        CancellationToken cancellationToken)
+    {
+        if (!_currentUser.IsAuthenticated || _currentUser.UserId == Guid.Empty)
+            return Unauthorized();
+
+        if (!_currentBranch.HasBranch || _currentUser.UserBranchRoleId is null)
+            return BadRequest(new { message = "ابتدا شعبه و نقش فعال را انتخاب کنید." });
+
+        var branchId = _currentBranch.BranchId;
+        var roleId = _currentUser.UserBranchRoleId.Value;
+        var roleName = await _context.UserBranchRoles
+            .AsNoTracking()
+            .Where(x => x.Id == roleId && x.UserBranch.UserId == _currentUser.UserId &&
+                        x.UserBranch.BranchId == branchId && x.IsActive &&
+                        x.UserBranch.IsActive && x.Role.IsActive)
+            .Select(x => x.Role.Name)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (roleName is null)
+            return Forbid();
+
+        var isTeacher = string.Equals(roleName, "Teacher", StringComparison.OrdinalIgnoreCase);
+        var isStudent = string.Equals(roleName, "Student", StringComparison.OrdinalIgnoreCase);
+        if (isStudent)
+            return Forbid();
+
+        var canViewAssignments = await _permissionChecker.HasPermissionAsync(
+            _currentUser.UserId, branchId, "LessonAssignments",
+            PermissionAction.View, cancellationToken, roleId);
+        var canViewInvoices = await _permissionChecker.HasPermissionAsync(
+            _currentUser.UserId, branchId, "Invoices",
+            PermissionAction.View, cancellationToken, roleId);
+
+        if (!isTeacher && (!canViewAssignments || !canViewInvoices))
+            return Forbid();
+
+        var assignmentQuery = _context.LessonAssignments
+            .AsNoTracking()
+            .Where(x =>
+                x.Student.User.UserBranches.Any(ub => ub.BranchId == branchId && ub.IsActive) &&
+                x.Teacher.User.UserBranches.Any(ub => ub.BranchId == branchId && ub.IsActive));
+
+        if (isTeacher)
+            assignmentQuery = assignmentQuery.Where(x => x.Teacher.UserId == _currentUser.UserId);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            assignmentQuery = assignmentQuery.Where(x =>
+                (x.Student.User.FirstName + " " + x.Student.User.LastName).Contains(term) ||
+                (x.Teacher.User.FirstName + " " + x.Teacher.User.LastName).Contains(term) ||
+                x.Instrument.Name.Contains(term));
+        }
+
+        var assignments = await assignmentQuery
+            .Include(x => x.Student).ThenInclude(x => x.User)
+            .Include(x => x.Teacher).ThenInclude(x => x.User)
+            .Include(x => x.Instrument)
+            .Include(x => x.LessonSessions).ThenInclude(x => x.Attendance)
+            .Include(x => x.LessonSessions).ThenInclude(x => x.Evaluation)
+            .Include(x => x.LessonSessions).ThenInclude(x => x.PracticeAssignments)
+            .ToListAsync(cancellationToken);
+
+        var studentIds = assignments.Select(x => x.StudentId).Distinct().ToList();
+        var invoices = canViewInvoices && studentIds.Count > 0
+            ? await _context.Invoices.AsNoTracking()
+                .Where(x => studentIds.Contains(x.StudentId) &&
+                            x.Status != InvoiceStatus.Draft &&
+                            x.Status != InvoiceStatus.Cancelled)
+                .Include(x => x.Items)
+                .Include(x => x.Payments).ThenInclude(x => x.Transactions)
+                .ToListAsync(cancellationToken)
+            : new List<Charbagh.Domain.Entities.Finance.Invoice>();
+
+        var sessionAssignmentMap = assignments
+            .SelectMany(a => a.LessonSessions.Select(s => new { s.Id, AssignmentId = a.Id }))
+            .ToDictionary(x => x.Id, x => x.AssignmentId);
+
+        var invoiceAllocations = new Dictionary<Guid, (decimal invoiced, decimal paid, decimal outstanding)>();
+        foreach (var invoice in invoices)
+        {
+            var assignmentIds = new HashSet<Guid>();
+            if (!string.IsNullOrWhiteSpace(invoice.Description))
+            {
+                foreach (var markerText in new[] { "CB-SESSIONS:", "CB-SESSION:" })
+                {
+                    var markerIndex = invoice.Description.IndexOf(markerText, StringComparison.Ordinal);
+                    if (markerIndex < 0) continue;
+                    var payload = invoice.Description[(markerIndex + markerText.Length)..];
+                    var ids = payload.Split(new[] { ',', '|', ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    foreach (var rawId in ids)
+                    {
+                        var token = rawId.Trim().TrimEnd(';');
+                        if (Guid.TryParse(token, out var sessionId) &&
+                            sessionAssignmentMap.TryGetValue(sessionId, out var assignmentId))
+                            assignmentIds.Add(assignmentId);
+                    }
+                }
+            }
+
+            // Only session-linked invoices can be attributed to a teacher/assignment.
+            // General student invoices remain in the student account totals and are not guessed onto a teacher.
+            if (assignmentIds.Count == 0) continue;
+
+            var share = 1m / assignmentIds.Count;
+            foreach (var assignmentId in assignmentIds)
+            {
+                var current = invoiceAllocations.GetValueOrDefault(assignmentId);
+                invoiceAllocations[assignmentId] = (
+                    current.invoiced + invoice.TotalAmount * share,
+                    current.paid + invoice.PaidAmount * share,
+                    current.outstanding + invoice.RemainingAmount * share);
+            }
+        }
+
+        var assignmentRows = assignments.Select(assignment =>
+        {
+            var sessions = assignment.LessonSessions.ToList();
+            var attendance = sessions.Where(x => x.Attendance is not null).Select(x => x.Attendance!).ToList();
+            var scores = sessions.Where(x => x.Evaluation?.Score.HasValue == true)
+                .Select(x => x.Evaluation!.Score!.Value).ToList();
+            var practices = sessions.SelectMany(x => x.PracticeAssignments).ToList();
+            var financial = invoiceAllocations.GetValueOrDefault(assignment.Id);
+
+            return new
+            {
+                AssignmentId = assignment.Id,
+                StudentId = assignment.StudentId,
+                StudentName = (assignment.Student.User.FirstName + " " + assignment.Student.User.LastName).Trim(),
+                TeacherId = assignment.TeacherId,
+                TeacherName = (assignment.Teacher.User.FirstName + " " + assignment.Teacher.User.LastName).Trim(),
+                InstrumentName = assignment.Instrument.Name,
+                AssignmentStatus = (int)assignment.Status,
+                PaymentPlan = (int)assignment.PaymentPlan,
+                SessionFee = assignment.SessionFee,
+                TotalSessions = sessions.Count,
+                CompletedSessions = sessions.Count(x => x.Status == LessonSessionStatus.Completed),
+                StudentAbsentSessions = sessions.Count(x => x.Status == LessonSessionStatus.StudentAbsent),
+                TeacherAbsentSessions = sessions.Count(x => x.Status == LessonSessionStatus.TeacherAbsent),
+                AttendanceRecorded = attendance.Count,
+                PresentOrLate = attendance.Count(x => (int)x.Status == 1 || (int)x.Status == 3),
+                AverageScore = scores.Count == 0 ? (double?)null : Math.Round(scores.Average(), 1),
+                EvaluationCount = scores.Count,
+                PracticeCount = practices.Count,
+                AcceptedPractices = practices.Count(x => (int)x.SubmissionStatus == 4),
+                PendingPracticeReviews = practices.Count(x => (int)x.SubmissionStatus == 2),
+                InvoicedAmount = canViewInvoices ? financial.invoiced : (decimal?)null,
+                PaidAmount = canViewInvoices ? financial.paid : (decimal?)null,
+                OutstandingAmount = canViewInvoices ? financial.outstanding : (decimal?)null
+            };
+        }).ToList();
+
+        var students = assignmentRows
+            .GroupBy(x => new { x.StudentId, x.StudentName })
+            .Select(group =>
+            {
+                var rows = group.ToList();
+                var studentInvoices = canViewInvoices
+                    ? invoices.Where(x => x.StudentId == group.Key.StudentId).ToList()
+                    : new List<Charbagh.Domain.Entities.Finance.Invoice>();
+                var confirmed = studentInvoices.Where(x =>
+                    x.Status == InvoiceStatus.Unpaid ||
+                    x.Status == InvoiceStatus.PartiallyPaid ||
+                    x.Status == InvoiceStatus.Paid).ToList();
+
+                return new
+                {
+                    group.Key.StudentId,
+                    group.Key.StudentName,
+                    AssignmentCount = rows.Count,
+                    TotalSessions = rows.Sum(x => x.TotalSessions),
+                    CompletedSessions = rows.Sum(x => x.CompletedSessions),
+                    AttendanceRecorded = rows.Sum(x => x.AttendanceRecorded),
+                    PresentOrLate = rows.Sum(x => x.PresentOrLate),
+                    AverageScore = rows.Where(x => x.AverageScore.HasValue).Select(x => x.AverageScore!.Value).DefaultIfEmpty().Average(),
+                    EvaluationCount = rows.Sum(x => x.EvaluationCount),
+                    PracticeCount = rows.Sum(x => x.PracticeCount),
+                    AcceptedPractices = rows.Sum(x => x.AcceptedPractices),
+                    InvoicedAmount = canViewInvoices ? confirmed.Sum(x => x.TotalAmount) : (decimal?)null,
+                    PaidAmount = canViewInvoices ? confirmed.Sum(x => x.PaidAmount) : (decimal?)null,
+                    OutstandingAmount = canViewInvoices ? confirmed.Sum(x => x.RemainingAmount) : (decimal?)null,
+                    PendingReceiptAmount = canViewInvoices
+                        ? confirmed.SelectMany(x => x.Payments).SelectMany(x => x.Transactions)
+                            .Where(x => x.Type == TransactionType.PaymentReceived && x.Status == TransactionStatus.Pending)
+                            .Sum(x => x.Amount)
+                        : (decimal?)null,
+                    Teachers = rows.Select(x => x.TeacherName).Distinct().OrderBy(x => x).ToList(),
+                    Assignments = rows
+                };
+            })
+            .OrderBy(x => x.StudentName)
+            .ToList();
+
+        var teacherGroups = assignmentRows
+            .GroupBy(x => new { x.TeacherId, x.TeacherName })
+            .Select(group =>
+            {
+                var rows = group.ToList();
+                return new
+                {
+                    group.Key.TeacherId,
+                    group.Key.TeacherName,
+                    StudentCount = rows.Select(x => x.StudentId).Distinct().Count(),
+                    AssignmentCount = rows.Count,
+                    TotalSessions = rows.Sum(x => x.TotalSessions),
+                    CompletedSessions = rows.Sum(x => x.CompletedSessions),
+                    AverageScore = rows.Where(x => x.AverageScore.HasValue).Select(x => x.AverageScore!.Value).DefaultIfEmpty().Average(),
+                    EvaluationCount = rows.Sum(x => x.EvaluationCount),
+                    InvoicedAmount = canViewInvoices ? rows.Sum(x => x.InvoicedAmount ?? 0m) : (decimal?)null,
+                    PaidAmount = canViewInvoices ? rows.Sum(x => x.PaidAmount ?? 0m) : (decimal?)null,
+                    OutstandingAmount = canViewInvoices ? rows.Sum(x => x.OutstandingAmount ?? 0m) : (decimal?)null,
+                    Assignments = rows
+                };
+            })
+            .OrderBy(x => x.TeacherName)
+            .ToList();
+
+        var allConfirmedInvoices = invoices.Where(x =>
+            x.Status == InvoiceStatus.Unpaid ||
+            x.Status == InvoiceStatus.PartiallyPaid ||
+            x.Status == InvoiceStatus.Paid).ToList();
+
+        return Ok(new
+        {
+            CanViewFinance = canViewInvoices,
+            Summary = new
+            {
+                StudentCount = students.Count,
+                TeacherCount = teacherGroups.Count,
+                AssignmentCount = assignmentRows.Count,
+                TotalSessions = assignmentRows.Sum(x => x.TotalSessions),
+                CompletedSessions = assignmentRows.Sum(x => x.CompletedSessions),
+                InvoicedAmount = canViewInvoices ? allConfirmedInvoices.Sum(x => x.TotalAmount) : (decimal?)null,
+                PaidAmount = canViewInvoices ? allConfirmedInvoices.Sum(x => x.PaidAmount) : (decimal?)null,
+                OutstandingAmount = canViewInvoices ? allConfirmedInvoices.Sum(x => x.RemainingAmount) : (decimal?)null,
+                PendingReceiptAmount = canViewInvoices
+                    ? allConfirmedInvoices.SelectMany(x => x.Payments).SelectMany(x => x.Transactions)
+                        .Where(x => x.Type == TransactionType.PaymentReceived && x.Status == TransactionStatus.Pending)
+                        .Sum(x => x.Amount)
+                    : (decimal?)null
+            },
+            Students = students,
+            Teachers = teacherGroups
+        });
+    }
+
     [HttpGet("student-progress")]
     public async Task<IActionResult> GetStudentProgress(
         [FromQuery] string? search,
