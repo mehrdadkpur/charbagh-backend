@@ -2,6 +2,9 @@ using Charbagh.Api.Authorization;
 using Charbagh.Application.Abstractions.Persistence;
 using Charbagh.Application.Abstractions.Security;
 using Charbagh.Domain.Enums;
+using Charbagh.Domain.Entities.Finance;
+using Charbagh.Infrastructure.Persistence.Context;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -18,19 +21,25 @@ public sealed class FinancialReportsController : ControllerBase
     private readonly IStudentRepository _studentRepository;
     private readonly ITransactionRepository _transactionRepository;
     private readonly ICurrentBranch _currentBranch;
+    private readonly ICurrentUser _currentUser;
+    private readonly CharbaghDbContext _context;
 
     public FinancialReportsController(
         IInvoiceRepository invoiceRepository,
         IPaymentRepository paymentRepository,
         IStudentRepository studentRepository,
         ITransactionRepository transactionRepository,
-        ICurrentBranch currentBranch)
+        ICurrentBranch currentBranch,
+        ICurrentUser currentUser,
+        CharbaghDbContext context)
     {
         _invoiceRepository = invoiceRepository;
         _paymentRepository = paymentRepository;
         _studentRepository = studentRepository;
         _transactionRepository = transactionRepository;
         _currentBranch = currentBranch;
+        _currentUser = currentUser;
+        _context = context;
     }
 
     [HttpGet("summary")]
@@ -41,6 +50,10 @@ public sealed class FinancialReportsController : ControllerBase
     {
         if (!_currentBranch.HasBranch)
             return BadRequest("ابتدا شعبه فعال را انتخاب کنید.");
+        if (_currentUser.UserId == Guid.Empty || !await _context.UserBranches.AnyAsync(x =>
+            x.UserId == _currentUser.UserId && x.BranchId == _currentBranch.BranchId &&
+            x.IsActive && x.Branch.IsActive, cancellationToken))
+            return Forbid();
 
         var start = (fromDate ?? DateTime.Today.AddDays(-29)).Date;
         var end = (toDate ?? DateTime.Today).Date;
@@ -54,6 +67,33 @@ public sealed class FinancialReportsController : ControllerBase
         var allPayments = await _paymentRepository.GetAllAsync(cancellationToken);
         var students = await _studentRepository.GetAllAsync(cancellationToken);
         var transactions = await _transactionRepository.GetAllAsync(cancellationToken);
+        var allBranchExpenses = await _context.Expenses.AsNoTracking()
+            .Where(x => x.BranchId == _currentBranch.BranchId)
+            .ToListAsync(cancellationToken);
+        var expensePeriod = allBranchExpenses
+            .Where(x => x.ExpenseDate >= start && x.ExpenseDate < endExclusive)
+            .ToList();
+        var confirmedExpenses = expensePeriod
+            .Where(x => x.Status is ExpenseStatus.Approved or ExpenseStatus.Paid)
+            .ToList();
+        var paidExpensePeriod = allBranchExpenses
+            .Where(x => x.Status == ExpenseStatus.Paid && x.PaidAt.HasValue &&
+                        x.PaidAt.Value >= start && x.PaidAt.Value < endExclusive)
+            .ToList();
+        var pendingExpensePeriod = expensePeriod
+            .Where(x => x.Status == ExpenseStatus.PendingApproval)
+            .ToList();
+        var expenseCategorySummary = confirmedExpenses
+            .GroupBy(x => x.Category)
+            .Select(group => new
+            {
+                category = (int)group.Key,
+                categoryName = group.Key.ToString(),
+                amount = group.Sum(x => x.Amount),
+                count = group.Count()
+            })
+            .OrderByDescending(x => x.amount)
+            .ToList();
 
         // Financial reports are always scoped to the currently selected branch.
         var branchStudentIds = students
@@ -302,6 +342,26 @@ public sealed class FinancialReportsController : ControllerBase
             refundCount = refundPeriod.Count,
             outstandingAmount = outstandingInvoices.Sum(x => x.remainingAmount),
             outstandingInvoiceCount = outstandingInvoices.Count,
+            approvedExpenseAmount = confirmedExpenses.Sum(x => x.Amount),
+            approvedExpenseCount = confirmedExpenses.Count,
+            paidExpenseAmount = paidExpensePeriod.Sum(x => x.Amount),
+            paidExpenseCount = paidExpensePeriod.Count,
+            pendingApprovalExpenseAmount = pendingExpensePeriod.Sum(x => x.Amount),
+            pendingApprovalExpenseCount = pendingExpensePeriod.Count,
+            expenseCategorySummary,
+            expenses = expensePeriod.OrderByDescending(x => x.ExpenseDate).Select(x => new
+            {
+                id = x.Id,
+                title = x.Title,
+                category = (int)x.Category,
+                categoryName = x.Category.ToString(),
+                amount = x.Amount,
+                expenseDate = x.ExpenseDate,
+                status = (int)x.Status,
+                statusName = x.Status.ToString(),
+                paidAt = x.PaidAt,
+                receiptOriginalName = x.ReceiptOriginalName
+            }),
             pendingReceiptAmount = pendingReceiptPeriod.Sum(x => x.Amount),
             pendingReceiptCount = pendingReceiptPeriod.Count,
             pendingReceipts = pendingReceiptPeriod.Select(x => new
