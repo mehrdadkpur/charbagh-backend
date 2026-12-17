@@ -3,6 +3,7 @@ using Charbagh.Application.Abstractions.Security;
 using Charbagh.Domain.Entities.Finance;
 using Charbagh.Domain.Entities.Identity;
 using Charbagh.Domain.Enums;
+using System.Data;
 using Charbagh.Infrastructure.Persistence.Context;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -211,6 +212,8 @@ public sealed class ExpensesController : ControllerBase
     {
         if (!await HasBranchAccessAsync(cancellationToken))
             return Forbid();
+        await using var transaction = await _context.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable, cancellationToken);
         var expense = await _context.Expenses.FirstOrDefaultAsync(
             x => x.Id == id && x.BranchId == _currentBranch.BranchId, cancellationToken);
         if (expense is null)
@@ -219,6 +222,7 @@ public sealed class ExpensesController : ControllerBase
         {
             change(expense);
             await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return Ok(ToDto(expense));
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
