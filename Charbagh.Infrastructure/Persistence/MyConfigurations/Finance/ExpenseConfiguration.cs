@@ -27,6 +27,8 @@ public sealed class ExpenseConfiguration : IEntityTypeConfiguration<Expense>
         builder.Property(x => x.ApprovedByUserId);
         builder.Property(x => x.ApprovedAt);
         builder.Property(x => x.RejectionReason).HasMaxLength(500);
+        builder.Property(x => x.RejectedByUserId);
+        builder.Property(x => x.RejectedAt);
         builder.Property(x => x.PaidByUserId);
         builder.Property(x => x.PaidAt);
         builder.Property(x => x.RecurrencePeriodKey).HasMaxLength(20);
