@@ -171,6 +171,148 @@ public sealed class DashboardController : ControllerBase
         });
     }
 
+    [HttpGet("teacher-performance")]
+    public async Task<IActionResult> GetTeacherPerformance(
+        [FromQuery] string? search,
+        CancellationToken cancellationToken)
+    {
+        if (!_currentUser.IsAuthenticated || _currentUser.UserId == Guid.Empty)
+            return Unauthorized();
+
+        if (!_currentBranch.HasBranch || _currentUser.UserBranchRoleId is null)
+            return BadRequest(new { message = "ابتدا شعبه و نقش فعال را انتخاب کنید." });
+
+        var branchId = _currentBranch.BranchId;
+        var roleId = _currentUser.UserBranchRoleId.Value;
+        var roleName = await _context.UserBranchRoles
+            .AsNoTracking()
+            .Where(x => x.Id == roleId && x.UserBranch.UserId == _currentUser.UserId &&
+                        x.UserBranch.BranchId == branchId && x.IsActive &&
+                        x.UserBranch.IsActive && x.Role.IsActive)
+            .Select(x => x.Role.Name)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (roleName is null)
+            return Forbid();
+
+        var isTeacher = string.Equals(roleName, "Teacher", StringComparison.OrdinalIgnoreCase);
+        var isStudent = string.Equals(roleName, "Student", StringComparison.OrdinalIgnoreCase);
+        if (isStudent)
+            return Forbid();
+
+        var canViewAssignments = await _permissionChecker.HasPermissionAsync(
+            _currentUser.UserId, branchId, "LessonAssignments",
+            PermissionAction.View, cancellationToken, roleId);
+
+        if (!isTeacher && !canViewAssignments)
+            return Forbid();
+
+        var query = _context.LessonAssignments
+            .AsNoTracking()
+            .Where(x =>
+                x.Student.User.UserBranches.Any(ub => ub.BranchId == branchId && ub.IsActive) &&
+                x.Teacher.User.UserBranches.Any(ub => ub.BranchId == branchId && ub.IsActive));
+
+        if (isTeacher)
+            query = query.Where(x => x.Teacher.UserId == _currentUser.UserId);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x =>
+                (x.Teacher.User.FirstName + " " + x.Teacher.User.LastName).Contains(term) ||
+                x.Instrument.Name.Contains(term));
+        }
+
+        var assignments = await query
+            .Include(x => x.Teacher).ThenInclude(x => x.User)
+            .Include(x => x.Instrument)
+            .Include(x => x.LessonSessions).ThenInclude(x => x.Attendance)
+            .Include(x => x.LessonSessions).ThenInclude(x => x.Evaluation)
+            .Include(x => x.LessonSessions).ThenInclude(x => x.PracticeAssignments)
+            .ToListAsync(cancellationToken);
+
+        var teachers = assignments
+            .GroupBy(x => new
+            {
+                x.TeacherId,
+                TeacherName = (x.Teacher.User.FirstName + " " + x.Teacher.User.LastName).Trim()
+            })
+            .Select(group =>
+            {
+                var teacherAssignments = group.ToList();
+                var sessions = teacherAssignments.SelectMany(x => x.LessonSessions).ToList();
+                var attendance = sessions.Where(x => x.Attendance is not null).Select(x => x.Attendance!).ToList();
+                var evaluations = sessions.Where(x => x.Evaluation is not null).Select(x => x.Evaluation!).ToList();
+                var scores = evaluations.Where(x => x.Score.HasValue).Select(x => x.Score!.Value).ToList();
+                var practices = sessions.SelectMany(x => x.PracticeAssignments).ToList();
+                var completed = sessions.Count(x => (int)x.Status == 2);
+                var studentAbsent = sessions.Count(x => (int)x.Status == 4);
+                var teacherAbsent = sessions.Count(x => (int)x.Status == 5);
+                var present = attendance.Count(x => (int)x.Status == 1);
+                var late = attendance.Count(x => (int)x.Status == 3);
+                var accepted = practices.Count(x => (int)x.SubmissionStatus == 4);
+                var needsRevision = practices.Count(x => (int)x.SubmissionStatus == 3);
+                var pendingReview = practices.Count(x => (int)x.SubmissionStatus == 2);
+
+                return new
+                {
+                    TeacherId = group.Key.TeacherId,
+                    group.Key.TeacherName,
+                    AssignmentCount = teacherAssignments.Count,
+                    ActiveAssignmentCount = teacherAssignments.Count(x => x.Status == LessonAssignmentStatus.Active),
+                    CompletedAssignmentCount = teacherAssignments.Count(x => x.Status == LessonAssignmentStatus.Completed),
+                    TotalSessions = sessions.Count,
+                    CompletedSessions = completed,
+                    StudentAbsentSessions = studentAbsent,
+                    TeacherAbsentSessions = teacherAbsent,
+                    AttendanceRecorded = attendance.Count,
+                    PresentSessions = present,
+                    LateSessions = late,
+                    AttendanceRate = attendance.Count == 0 ? (double?)null :
+                        Math.Round((double)(present + late) / attendance.Count * 100, 1),
+                    EvaluationCount = evaluations.Count,
+                    ScoredEvaluationCount = scores.Count,
+                    AverageScore = scores.Count == 0 ? (double?)null : Math.Round(scores.Average(), 1),
+                    PracticeCount = practices.Count,
+                    SubmittedPractices = practices.Count(x => (int)x.SubmissionStatus != 1),
+                    AcceptedPractices = accepted,
+                    NeedsRevisionPractices = needsRevision,
+                    PendingPracticeReviews = pendingReview,
+                    ReviewedPractices = accepted + needsRevision,
+                    Instruments = teacherAssignments.Select(x => x.Instrument.Name).Distinct().OrderBy(x => x).ToList()
+                };
+            })
+            .OrderByDescending(x => x.AssignmentCount)
+            .ThenBy(x => x.TeacherName)
+            .ToList();
+
+        var allSessions = assignments.SelectMany(x => x.LessonSessions).ToList();
+        var allPractices = allSessions.SelectMany(x => x.PracticeAssignments).ToList();
+        var allAttendance = allSessions.Where(x => x.Attendance is not null).Select(x => x.Attendance!).ToList();
+        var allScores = allSessions.Where(x => x.Evaluation?.Score.HasValue == true)
+            .Select(x => x.Evaluation!.Score!.Value).ToList();
+
+        return Ok(new
+        {
+            Summary = new
+            {
+                TeacherCount = teachers.Count,
+                AssignmentCount = assignments.Count,
+                ActiveAssignmentCount = assignments.Count(x => x.Status == LessonAssignmentStatus.Active),
+                TotalSessions = allSessions.Count,
+                CompletedSessions = allSessions.Count(x => (int)x.Status == 2),
+                AverageScore = allScores.Count == 0 ? (double?)null : Math.Round(allScores.Average(), 1),
+                AttendanceRate = allAttendance.Count == 0 ? (double?)null :
+                    Math.Round((double)allAttendance.Count(x => (int)x.Status == 1 || (int)x.Status == 3) /
+                        allAttendance.Count * 100, 1),
+                PendingPracticeReviews = allPractices.Count(x => (int)x.SubmissionStatus == 2),
+                NeedsRevisionPractices = allPractices.Count(x => (int)x.SubmissionStatus == 3)
+            },
+            Teachers = teachers
+        });
+    }
+
     [HttpGet("student-progress")]
     public async Task<IActionResult> GetStudentProgress(
         [FromQuery] string? search,
