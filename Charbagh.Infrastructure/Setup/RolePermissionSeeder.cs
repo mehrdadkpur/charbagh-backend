@@ -9,11 +9,11 @@ public sealed class RolePermissionSeeder
     private static readonly IReadOnlyDictionary<string, string[]> RoleModules =
         new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
-            ["BranchManager"] = ["Users", "Branches", "UserBranches", "Teachers", "Students", "EnrollmentRequests", "Parents", "Staff", "StudentParents", "TeacherInstruments", "InstrumentCategories", "Instruments", "Books", "BookItems", "LessonAssignments", "TeachingPlans", "LessonSessions", "LessonContents", "Attendance", "PracticeAssignments", "Evaluations", "EducationServices", "ServicePrices", "Invoices", "InvoiceItems", "Payments", "PaymentMethods", "Transactions", "Discounts", "DiscountTypes", "Contacts", "Reports"],
+            ["BranchManager"] = ["Users", "Branches", "UserBranches", "Teachers", "Students", "EnrollmentRequests", "Parents", "Staff", "StudentParents", "TeacherInstruments", "InstrumentCategories", "Instruments", "Books", "BookItems", "LessonAssignments", "TeachingPlans", "LessonSessions", "LessonContents", "Attendance", "PracticeAssignments", "Evaluations", "EducationServices", "ServicePrices", "Invoices", "InvoiceItems", "Payments", "PaymentMethods", "Transactions", "Discounts", "DiscountTypes", "Expenses", "Contacts", "Reports"],
             ["EducationManager"] = ["Teachers", "Students", "EnrollmentRequests", "Parents", "StudentParents", "TeacherInstruments", "InstrumentCategories", "Instruments", "Books", "BookItems", "LessonAssignments", "TeachingPlans", "LessonSessions", "LessonContents", "Attendance", "PracticeAssignments", "Evaluations", "Invoices"],
             ["Teacher"] = ["Teachers", "Students", "LessonAssignments", "TeachingPlans", "LessonSessions", "LessonContents", "Attendance", "PracticeAssignments", "Evaluations"],
             ["Student"] = [],
-            ["Accountant"] = ["EducationServices", "ServicePrices", "Invoices", "InvoiceItems", "Payments", "PaymentMethods", "Transactions", "Discounts", "DiscountTypes", "Reports"],
+            ["Accountant"] = ["EducationServices", "ServicePrices", "Invoices", "InvoiceItems", "Payments", "PaymentMethods", "Transactions", "Discounts", "DiscountTypes", "Expenses", "Reports"],
             ["Receptionist"] = ["Users", "Students", "Parents", "StudentParents", "EnrollmentRequests", "Teachers", "Instruments", "LessonAssignments"],
             ["ContentManager"] = ["Blogs", "Banners", "Comments", "Categories", "Tags", "Galleries", "GalleryItems", "Reports"]
         };
@@ -97,7 +97,7 @@ public sealed class RolePermissionSeeder
             if (module == "Reports" && action == PermissionAction.Export)
                 return true;
             if (action == PermissionAction.Approve)
-                return module == "EnrollmentRequests";
+                return module is "EnrollmentRequests" or "Expenses";
             return action is PermissionAction.View or PermissionAction.Create or PermissionAction.Update;
         }
 
