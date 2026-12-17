@@ -525,7 +525,9 @@ public sealed class DashboardController : ControllerBase
                     AssignmentCount = rows.Count,
                     TotalSessions = rows.Sum(x => x.TotalSessions),
                     CompletedSessions = rows.Sum(x => x.CompletedSessions),
-                    AverageScore = rows.Where(x => x.AverageScore.HasValue).Select(x => x.AverageScore!.Value).DefaultIfEmpty().Average(),
+                    AverageScore = rows.Any(x => x.AverageScore.HasValue)
+                        ? rows.Where(x => x.AverageScore.HasValue).Average(x => x.AverageScore!.Value)
+                        : (double?)null,
                     EvaluationCount = rows.Sum(x => x.EvaluationCount),
                     InvoicedAmount = canViewInvoices ? rows.Sum(x => x.InvoicedAmount ?? 0m) : (decimal?)null,
                     PaidAmount = canViewInvoices ? rows.Sum(x => x.PaidAmount ?? 0m) : (decimal?)null,
