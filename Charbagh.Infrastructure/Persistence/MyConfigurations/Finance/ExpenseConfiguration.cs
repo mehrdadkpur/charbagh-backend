@@ -29,6 +29,7 @@ public sealed class ExpenseConfiguration : IEntityTypeConfiguration<Expense>
         builder.Property(x => x.RejectionReason).HasMaxLength(500);
         builder.Property(x => x.PaidByUserId);
         builder.Property(x => x.PaidAt);
+        builder.Property(x => x.RecurrencePeriodKey).HasMaxLength(20);
 
         builder.HasOne<Branch>()
             .WithMany()
@@ -38,5 +39,9 @@ public sealed class ExpenseConfiguration : IEntityTypeConfiguration<Expense>
         builder.HasIndex(x => x.BranchId);
         builder.HasIndex(x => new { x.BranchId, x.ExpenseDate });
         builder.HasIndex(x => new { x.BranchId, x.Status });
+        builder.HasIndex(x => new { x.RecurrenceId, x.RecurrencePeriodKey }).IsUnique()
+            .HasFilter("[RecurrenceId] IS NOT NULL AND [RecurrencePeriodKey] IS NOT NULL");
+        builder.HasOne<ExpenseRecurrence>().WithMany().HasForeignKey(x => x.RecurrenceId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
