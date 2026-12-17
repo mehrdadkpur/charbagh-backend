@@ -35,6 +35,7 @@ public sealed class CharbaghDbContext : DbContext
     public DbSet<Evaluation> Evaluations => Set<Evaluation>();
     public DbSet<EnrollmentRequest> EnrollmentRequests => Set<EnrollmentRequest>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
+    public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<InvoiceItem> InvoiceItems => Set<InvoiceItem>();
     public DbSet<EducationService> EducationServices => Set<EducationService>();
     public DbSet<ServicePrice> ServicePrices => Set<ServicePrice>();
