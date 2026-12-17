@@ -1,5 +1,6 @@
 using Charbagh.Api.Authorization;
 using Charbagh.Application.Abstractions.Persistence;
+using Charbagh.Application.Abstractions.Security;
 using Charbagh.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -16,17 +17,20 @@ public sealed class FinancialReportsController : ControllerBase
     private readonly IPaymentRepository _paymentRepository;
     private readonly IStudentRepository _studentRepository;
     private readonly ITransactionRepository _transactionRepository;
+    private readonly ICurrentBranch _currentBranch;
 
     public FinancialReportsController(
         IInvoiceRepository invoiceRepository,
         IPaymentRepository paymentRepository,
         IStudentRepository studentRepository,
-        ITransactionRepository transactionRepository)
+        ITransactionRepository transactionRepository,
+        ICurrentBranch currentBranch)
     {
         _invoiceRepository = invoiceRepository;
         _paymentRepository = paymentRepository;
         _studentRepository = studentRepository;
         _transactionRepository = transactionRepository;
+        _currentBranch = currentBranch;
     }
 
     [HttpGet("summary")]
@@ -35,6 +39,9 @@ public sealed class FinancialReportsController : ControllerBase
         [FromQuery] DateTime? toDate,
         CancellationToken cancellationToken)
     {
+        if (!_currentBranch.HasBranch)
+            return BadRequest("ابتدا شعبه فعال را انتخاب کنید.");
+
         var start = (fromDate ?? DateTime.Today.AddDays(-29)).Date;
         var end = (toDate ?? DateTime.Today).Date;
 
@@ -47,6 +54,25 @@ public sealed class FinancialReportsController : ControllerBase
         var allPayments = await _paymentRepository.GetAllAsync(cancellationToken);
         var students = await _studentRepository.GetAllAsync(cancellationToken);
         var transactions = await _transactionRepository.GetAllAsync(cancellationToken);
+
+        // Financial reports are always scoped to the currently selected branch.
+        var branchStudentIds = students
+            .Where(x => x.User.UserBranches.Any(ub =>
+                ub.BranchId == _currentBranch.BranchId && ub.IsActive))
+            .Select(x => x.Id)
+            .ToHashSet();
+        students = students.Where(x => branchStudentIds.Contains(x.Id)).ToList();
+        allInvoices = allInvoices.Where(x => branchStudentIds.Contains(x.StudentId)).ToList();
+        var branchInvoiceIds = allInvoices.Select(x => x.Id).ToHashSet();
+        allPayments = allPayments.Where(x => branchInvoiceIds.Contains(x.InvoiceId)).ToList();
+        transactions = transactions
+            .Where(x => branchInvoiceIds.Contains(x.Payment.InvoiceId))
+            .ToList();
+
+        var paymentMethodNames = allPayments
+            .Where(x => x.PaymentMethod != null)
+            .GroupBy(x => x.PaymentMethodId)
+            .ToDictionary(x => x.Key, x => x.First().PaymentMethod.Name);
 
         var invoicePeriod = allInvoices
             .Where(x => x.InvoiceDate >= start && x.InvoiceDate < endExclusive)
@@ -115,6 +141,8 @@ public sealed class FinancialReportsController : ControllerBase
                 PaymentDate = x.TransactionDate,
                 Amount = x.Amount,
                 PaymentMethodId = x.Payment.PaymentMethodId,
+                PaymentMethodName = paymentMethodNames.TryGetValue(x.Payment.PaymentMethodId, out var methodName)
+                    ? methodName : "روش نامشخص",
                 ReferenceNumber = x.ReferenceNumber ?? x.Payment.ReferenceNumber,
                 Note = x.Description ?? x.Payment.Note
             })
@@ -129,10 +157,41 @@ public sealed class FinancialReportsController : ControllerBase
                     PaymentDate = x.PaymentDate,
                     Amount = x.Amount,
                     PaymentMethodId = x.PaymentMethodId,
+                    PaymentMethodName = paymentMethodNames.TryGetValue(x.PaymentMethodId, out var methodName)
+                        ? methodName : "روش نامشخص",
                     ReferenceNumber = x.ReferenceNumber,
                     Note = x.Note
                 }))
             .OrderBy(x => x.PaymentDate)
+            .ToList();
+
+        var pendingReceiptPeriod = transactions
+            .Where(x => x.Type == TransactionType.PaymentReceived &&
+                        x.Status == TransactionStatus.Pending &&
+                        x.TransactionDate >= start &&
+                        x.TransactionDate < endExclusive)
+            .Select(x => new
+            {
+                Id = x.Id,
+                PaymentId = x.PaymentId,
+                TransactionDate = x.TransactionDate,
+                Amount = x.Amount,
+                PaymentMethodName = paymentMethodNames.TryGetValue(
+                    x.Payment.PaymentMethodId, out var methodName) ? methodName : "روش نامشخص",
+                ReferenceNumber = x.ReferenceNumber ?? x.Payment.ReferenceNumber
+            })
+            .OrderBy(x => x.TransactionDate)
+            .ToList();
+
+        var paymentMethodSummary = paymentPeriod
+            .GroupBy(x => x.PaymentMethodName)
+            .Select(group => new
+            {
+                paymentMethodName = group.Key,
+                amount = group.Sum(x => x.Amount),
+                count = group.Count()
+            })
+            .OrderByDescending(x => x.amount)
             .ToList();
 
         var refundPeriod = transactions
@@ -243,6 +302,18 @@ public sealed class FinancialReportsController : ControllerBase
             refundCount = refundPeriod.Count,
             outstandingAmount = outstandingInvoices.Sum(x => x.remainingAmount),
             outstandingInvoiceCount = outstandingInvoices.Count,
+            pendingReceiptAmount = pendingReceiptPeriod.Sum(x => x.Amount),
+            pendingReceiptCount = pendingReceiptPeriod.Count,
+            pendingReceipts = pendingReceiptPeriod.Select(x => new
+            {
+                id = x.Id,
+                paymentId = x.PaymentId,
+                transactionDate = x.TransactionDate,
+                amount = x.Amount,
+                paymentMethodName = x.PaymentMethodName,
+                referenceNumber = x.ReferenceNumber
+            }),
+            paymentMethodSummary,
             dailyPayments,
             monthlyPayments,
             serviceRevenue,
@@ -255,6 +326,7 @@ public sealed class FinancialReportsController : ControllerBase
                 paymentDate = x.PaymentDate,
                 amount = x.Amount,
                 paymentMethodId = x.PaymentMethodId,
+                paymentMethodName = x.PaymentMethodName,
                 referenceNumber = x.ReferenceNumber,
                 note = x.Note
             }),
