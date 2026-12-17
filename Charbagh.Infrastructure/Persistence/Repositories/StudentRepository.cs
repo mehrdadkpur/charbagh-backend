@@ -44,6 +44,7 @@ namespace Charbagh.Infrastructure.Persistence.Repositories
             return await _context.Students
                 .AsNoTracking()
                 .Include(x => x.User)
+                    .ThenInclude(x => x.UserBranches)
                 .OrderBy(x => x.User.LastName)
                 .ToListAsync(cancellationToken);
         }
