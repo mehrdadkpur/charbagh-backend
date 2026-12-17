@@ -20,6 +20,8 @@ public sealed class Expense : BaseEntity
     public Guid? ApprovedByUserId { get; private set; }
     public DateTime? ApprovedAt { get; private set; }
     public string? RejectionReason { get; private set; }
+    public Guid? RejectedByUserId { get; private set; }
+    public DateTime? RejectedAt { get; private set; }
     public Guid? PaidByUserId { get; private set; }
     public DateTime? PaidAt { get; private set; }
     public Guid? RecurrenceId { get; private set; }
@@ -106,6 +108,8 @@ public sealed class Expense : BaseEntity
             throw new ArgumentException("Approver is required.", nameof(approvedByUserId));
         if (Status != ExpenseStatus.PendingApproval)
             throw new InvalidOperationException("Only pending expenses can be approved.");
+        if (CreatedByUserId == approvedByUserId)
+            throw new InvalidOperationException("ثبت‌کننده هزینه نمی‌تواند هزینه خودش را تأیید کند.");
         Status = ExpenseStatus.Approved;
         ApprovedByUserId = approvedByUserId;
         ApprovedAt = DateTime.UtcNow;
@@ -113,14 +117,16 @@ public sealed class Expense : BaseEntity
         MarkAsUpdated();
     }
 
-    public void Reject(string reason)
+    public void Reject(string reason, Guid rejectedByUserId)
     {
         if (Status != ExpenseStatus.PendingApproval)
             throw new InvalidOperationException("Only pending expenses can be rejected.");
-        if (string.IsNullOrWhiteSpace(reason))
-            throw new ArgumentException("A rejection reason is required.", nameof(reason));
+        if (string.IsNullOrWhiteSpace(reason) || rejectedByUserId == Guid.Empty)
+            throw new ArgumentException("دلیل رد و شناسه بررسی‌کننده الزامی است.");
         Status = ExpenseStatus.Rejected;
         RejectionReason = reason.Trim();
+        RejectedByUserId = rejectedByUserId;
+        RejectedAt = DateTime.UtcNow;
         ApprovedByUserId = null;
         ApprovedAt = null;
         MarkAsUpdated();
