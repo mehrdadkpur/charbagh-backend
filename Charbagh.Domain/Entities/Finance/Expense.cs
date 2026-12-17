@@ -22,6 +22,8 @@ public sealed class Expense : BaseEntity
     public string? RejectionReason { get; private set; }
     public Guid? PaidByUserId { get; private set; }
     public DateTime? PaidAt { get; private set; }
+    public Guid? RecurrenceId { get; private set; }
+    public string? RecurrencePeriodKey { get; private set; }
 
     private Expense() { }
 
@@ -133,6 +135,17 @@ public sealed class Expense : BaseEntity
         Status = ExpenseStatus.Paid;
         PaidByUserId = paidByUserId;
         PaidAt = DateTime.UtcNow;
+        MarkAsUpdated();
+    }
+
+    public void SetRecurrenceSource(Guid recurrenceId, string periodKey)
+    {
+        if (recurrenceId == Guid.Empty || string.IsNullOrWhiteSpace(periodKey) || periodKey.Length > 20)
+            throw new ArgumentException("شناسه الگوی تکرار معتبر نیست.");
+        if (RecurrenceId.HasValue)
+            throw new InvalidOperationException("منبع تکرار هزینه قبلاً تعیین شده است.");
+        RecurrenceId = recurrenceId;
+        RecurrencePeriodKey = periodKey;
         MarkAsUpdated();
     }
 
