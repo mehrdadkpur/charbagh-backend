@@ -345,7 +345,8 @@ public sealed class DashboardController : ControllerBase
         var canViewAssignments = await _permissionChecker.HasPermissionAsync(
             _currentUser.UserId, branchId, "LessonAssignments",
             PermissionAction.View, cancellationToken, roleId);
-        var canViewInvoices = await _permissionChecker.HasPermissionAsync(
+        // Teachers may see their own teaching metrics, but student account balances remain restricted to finance-authorized staff.
+        var canViewInvoices = !isTeacher && await _permissionChecker.HasPermissionAsync(
             _currentUser.UserId, branchId, "Invoices",
             PermissionAction.View, cancellationToken, roleId);
 
@@ -490,7 +491,9 @@ public sealed class DashboardController : ControllerBase
                     CompletedSessions = rows.Sum(x => x.CompletedSessions),
                     AttendanceRecorded = rows.Sum(x => x.AttendanceRecorded),
                     PresentOrLate = rows.Sum(x => x.PresentOrLate),
-                    AverageScore = rows.Where(x => x.AverageScore.HasValue).Select(x => x.AverageScore!.Value).DefaultIfEmpty().Average(),
+                    AverageScore = rows.Any(x => x.AverageScore.HasValue)
+                        ? rows.Where(x => x.AverageScore.HasValue).Average(x => x.AverageScore!.Value)
+                        : (double?)null,
                     EvaluationCount = rows.Sum(x => x.EvaluationCount),
                     PracticeCount = rows.Sum(x => x.PracticeCount),
                     AcceptedPractices = rows.Sum(x => x.AcceptedPractices),
