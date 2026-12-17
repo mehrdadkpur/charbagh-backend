@@ -1235,6 +1235,13 @@ namespace Charbagh.Infrastructure.Migrations
                     b.Property<DateTime?>("SubmittedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<Guid?>("RecurrenceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RecurrencePeriodKey")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
@@ -1254,7 +1261,47 @@ namespace Charbagh.Infrastructure.Migrations
 
                     b.HasIndex("BranchId", "Status");
 
+                    b.HasIndex("RecurrenceId", "RecurrencePeriodKey")
+                        .IsUnique()
+                        .HasFilter("[RecurrenceId] IS NOT NULL AND [RecurrencePeriodKey] IS NOT NULL");
+
                     b.ToTable("Expenses", (string)null);
+                });
+
+            modelBuilder.Entity("Charbagh.Domain.Entities.Finance.ExpenseBudget", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("BranchId").HasColumnType("uniqueidentifier");
+                    b.Property<int>("Category").HasColumnType("int");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
+                    b.Property<decimal>("LimitAmount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<int>("Month").HasColumnType("int");
+                    b.Property<DateTime?>("UpdatedAt").HasColumnType("datetime2");
+                    b.Property<int>("Year").HasColumnType("int");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId", "Category", "Year", "Month").IsUnique();
+                    b.ToTable("ExpenseBudgets", (string)null);
+                });
+
+            modelBuilder.Entity("Charbagh.Domain.Entities.Finance.ExpenseRecurrence", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<decimal>("Amount").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<Guid>("BranchId").HasColumnType("uniqueidentifier");
+                    b.Property<int>("Category").HasColumnType("int");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
+                    b.Property<Guid>("CreatedByUserId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("Description").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
+                    b.Property<DateTime?>("EndDate").HasColumnType("datetime2");
+                    b.Property<int>("Frequency").HasColumnType("int");
+                    b.Property<bool>("IsActive").HasColumnType("bit");
+                    b.Property<DateTime?>("LastGeneratedAt").HasColumnType("datetime2");
+                    b.Property<DateTime>("NextDueDate").HasColumnType("datetime2");
+                    b.Property<string>("Title").IsRequired().HasMaxLength(200).HasColumnType("nvarchar(200)");
+                    b.Property<DateTime?>("UpdatedAt").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId", "IsActive", "NextDueDate");
+                    b.ToTable("ExpenseRecurrences", (string)null);
                 });
 
             modelBuilder.Entity("Charbagh.Domain.Entities.Finance.Invoice", b =>
@@ -2663,10 +2710,25 @@ namespace Charbagh.Infrastructure.Migrations
             modelBuilder.Entity("Charbagh.Domain.Entities.Finance.Expense", b =>
                 {
                     b.HasOne("Charbagh.Domain.Entities.Branches.Branch", null)
-                        .WithMany()
-                        .HasForeignKey("BranchId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .WithMany().HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("Charbagh.Domain.Entities.Finance.ExpenseRecurrence", null)
+                        .WithMany().HasForeignKey("RecurrenceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Charbagh.Domain.Entities.Finance.ExpenseBudget", b =>
+                {
+                    b.HasOne("Charbagh.Domain.Entities.Branches.Branch", null)
+                        .WithMany().HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("Charbagh.Domain.Entities.Finance.ExpenseRecurrence", b =>
+                {
+                    b.HasOne("Charbagh.Domain.Entities.Branches.Branch", null)
+                        .WithMany().HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
                 });
 
             modelBuilder.Entity("Charbagh.Domain.Entities.Finance.Invoice", b =>
