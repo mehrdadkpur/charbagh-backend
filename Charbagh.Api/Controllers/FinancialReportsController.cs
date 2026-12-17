@@ -277,6 +277,43 @@ public sealed class FinancialReportsController : ControllerBase
             })
             .ToList();
 
+        // Compare invoiced/approved amounts (accrual view) separately from actual cash movements.
+        var financialMonthKeys = validInvoices.Select(x => new DateTime(x.InvoiceDate.Year, x.InvoiceDate.Month, 1))
+            .Concat(confirmedExpenses.Select(x => new DateTime(x.ExpenseDate.Year, x.ExpenseDate.Month, 1)))
+            .Concat(paymentPeriod.Select(x => new DateTime(x.PaymentDate.Year, x.PaymentDate.Month, 1)))
+            .Concat(refundPeriod.Select(x => new DateTime(x.TransactionDate.Year, x.TransactionDate.Month, 1)))
+            .Concat(paidExpensePeriod.Where(x => x.PaidAt.HasValue)
+                .Select(x => new DateTime(x.PaidAt!.Value.Year, x.PaidAt.Value.Month, 1)))
+            .Distinct()
+            .OrderBy(x => x)
+            .ToList();
+
+        var monthlyFinancials = financialMonthKeys.Select(month =>
+        {
+            var nextMonth = month.AddMonths(1);
+            var invoiced = validInvoices.Where(x => x.InvoiceDate >= month && x.InvoiceDate < nextMonth)
+                .Sum(x => x.TotalAmount);
+            var approvedExpenses = confirmedExpenses.Where(x => x.ExpenseDate >= month && x.ExpenseDate < nextMonth)
+                .Sum(x => x.Amount);
+            var collected = paymentPeriod.Where(x => x.PaymentDate >= month && x.PaymentDate < nextMonth)
+                .Sum(x => x.Amount);
+            var refunds = refundPeriod.Where(x => x.TransactionDate >= month && x.TransactionDate < nextMonth)
+                .Sum(x => x.Amount);
+            var paidExpenses = paidExpensePeriod.Where(x => x.PaidAt.HasValue &&
+                x.PaidAt.Value >= month && x.PaidAt.Value < nextMonth).Sum(x => x.Amount);
+
+            return new
+            {
+                month,
+                invoicedAmount = invoiced,
+                approvedExpenseAmount = approvedExpenses,
+                operatingBalance = invoiced - approvedExpenses,
+                collectedAmount = collected - refunds,
+                paidExpenseAmount = paidExpenses,
+                netCashFlow = collected - refunds - paidExpenses
+            };
+        }).ToList();
+
         var serviceRevenue = validInvoices
             .SelectMany(invoice => invoice.Items.Select(item => new
             {
@@ -335,8 +372,13 @@ public sealed class FinancialReportsController : ControllerBase
             invoiceCount = validInvoices.Count,
             invoicedAmount = validInvoices.Sum(x => x.TotalAmount),
             discountAmount = validInvoices.Sum(x => x.DiscountAmount),
+            operatingBalance = validInvoices.Sum(x => x.TotalAmount) -
+                               confirmedExpenses.Sum(x => x.Amount),
             collectedAmount = paymentPeriod.Sum(x => x.Amount) -
                               refundPeriod.Sum(x => x.Amount),
+            netCashFlow = paymentPeriod.Sum(x => x.Amount) -
+                          refundPeriod.Sum(x => x.Amount) -
+                          paidExpensePeriod.Sum(x => x.Amount),
             paymentCount = paymentPeriod.Count,
             refundAmount = refundPeriod.Sum(x => x.Amount),
             refundCount = refundPeriod.Count,
@@ -376,6 +418,7 @@ public sealed class FinancialReportsController : ControllerBase
             paymentMethodSummary,
             dailyPayments,
             monthlyPayments,
+            monthlyFinancials,
             serviceRevenue,
             studentBalances,
             outstandingInvoices,
