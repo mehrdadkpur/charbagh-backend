@@ -174,7 +174,7 @@ public sealed class ExpensesController : ControllerBase
     {
         if (string.IsNullOrWhiteSpace(request.Reason))
             return BadRequest("دلیل رد هزینه الزامی است.");
-        return await ChangeStatusAsync(id, x => x.Reject(request.Reason), cancellationToken);
+        return await ChangeStatusAsync(id, x => x.Reject(request.Reason, _currentUser.UserId), cancellationToken);
     }
 
     [HttpPost("{id:guid}/mark-paid")]
@@ -478,6 +478,8 @@ public sealed class ExpensesController : ControllerBase
         x.ApprovedByUserId,
         x.ApprovedAt,
         x.RejectionReason,
+        x.RejectedByUserId,
+        x.RejectedAt,
         x.PaidByUserId,
         x.PaidAt
     };
