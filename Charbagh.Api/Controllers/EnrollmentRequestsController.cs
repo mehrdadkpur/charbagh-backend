@@ -308,7 +308,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
     }
 
     [HttpPost("{id:guid}/complete-intake")]
-    [HasPermission("EnrollmentRequests", PermissionAction.Update)]
+    [HasPermission("EnrollmentRequests", PermissionAction.Approve)]
     public async Task<IActionResult> CompleteIntake(Guid id, [FromBody] CompleteEnrollmentIntakeRequest body, CancellationToken cancellationToken)
     {
         if (!await IsEducationManagerAsync(cancellationToken)) return Forbid();
