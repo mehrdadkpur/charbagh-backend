@@ -1777,7 +1777,13 @@ namespace Charbagh.Infrastructure.Migrations
                         .HasMaxLength(45)
                         .HasColumnType("nvarchar(45)");
 
+                    b.Property<Guid?>("BranchId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("LoginHistoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("UserBranchRoleId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ReplacedByToken")
@@ -1804,12 +1810,16 @@ namespace Charbagh.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("BranchId");
+
                     b.HasIndex("ExpiresAt");
 
                     b.HasIndex("LoginHistoryId");
 
                     b.HasIndex("Token")
                         .IsUnique();
+
+                    b.HasIndex("UserBranchRoleId");
 
                     b.HasIndex("UserId");
 
@@ -2923,6 +2933,16 @@ namespace Charbagh.Infrastructure.Migrations
 
             modelBuilder.Entity("Charbagh.Domain.Entities.Identity.RefreshToken", b =>
                 {
+                    b.HasOne("Charbagh.Domain.Entities.Branches.Branch", "Branch")
+                        .WithMany()
+                        .HasForeignKey("BranchId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Charbagh.Domain.Entities.Identity.UserBranchRole", "UserBranchRole")
+                        .WithMany()
+                        .HasForeignKey("UserBranchRoleId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Charbagh.Domain.Entities.Identity.LoginHistory", null)
                         .WithMany()
                         .HasForeignKey("LoginHistoryId")
@@ -2935,6 +2955,8 @@ namespace Charbagh.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                    b.Navigation("Branch");
+                    b.Navigation("UserBranchRole");
                 });
 
             modelBuilder.Entity("Charbagh.Domain.Entities.Identity.RolePermission", b =>
