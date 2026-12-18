@@ -97,7 +97,8 @@ public sealed class EnrollmentRequestsController : ControllerBase
 
         var hasOngoingAssignment = await _context.LessonAssignments.AnyAsync(x =>
             x.StudentId == student.Id && x.InstrumentId == body.InstrumentId &&
-            x.Status != LessonAssignmentStatus.Completed && x.Status != LessonAssignmentStatus.Cancelled,
+            x.Status != LessonAssignmentStatus.Completed && x.Status != LessonAssignmentStatus.Cancelled &&
+            x.Status != LessonAssignmentStatus.Expired,
             cancellationToken);
         if (hasOngoingAssignment)
             return Conflict(new { message = "برای این ساز هنوز تخصیص آموزشی فعال یا معلق دارید؛ پس از پایان آن می‌توانید درخواست جدید ثبت کنید." });
