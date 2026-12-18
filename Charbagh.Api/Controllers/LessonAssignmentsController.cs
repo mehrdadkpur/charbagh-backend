@@ -125,7 +125,7 @@ public sealed class LessonAssignmentsController : ControllerBase
     {
         if (!_currentBranch.HasBranch) return Forbid();
         var assignment = await _context.LessonAssignments.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == id && x.Student.UserId == _currentUser.UserId &&
+            .FirstOrDefaultAsync(x => x.Id == id && (x.Student.UserId == _currentUser.UserId || x.Student.StudentParents.Any(link => link.Parent.UserId == _currentUser.UserId && link.Parent.Status == ParentStatus.Active)) &&
                 x.Status == LessonAssignmentStatus.AwaitingFirstSession &&
                 x.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive), cancellationToken);
         if (assignment is null) return NotFound();
