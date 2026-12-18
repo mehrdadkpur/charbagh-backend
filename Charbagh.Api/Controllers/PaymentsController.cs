@@ -128,6 +128,9 @@ public sealed class PaymentsController : ControllerBase
         }
         if (request.Amount > invoice.RemainingAmount)
             return BadRequest(new { message = "مبلغ پرداخت از مانده فاکتور بیشتر است." });
+        if (invoice.Description?.Contains("CB-INITIAL-ASSIGNMENT:", StringComparison.Ordinal) == true &&
+            request.Amount != invoice.RemainingAmount)
+            return BadRequest(new { message = "برای فعال شدن رزرو جلسه اول، پرداخت کامل مبلغ همان جلسه الزامی است." });
         if (!await _context.PaymentMethods.AnyAsync(x => x.Id == request.PaymentMethodId && x.IsActive, cancellationToken))
             return BadRequest(new { message = "روش پرداخت انتخاب‌شده فعال نیست." });
 
