@@ -52,7 +52,7 @@ public sealed class EnrollmentRequest : BaseEntity
 
     public void Review(EnrollmentRequestStatus status, string? reviewNotes, Guid reviewerId)
     {
-        if (Status is EnrollmentRequestStatus.Approved or EnrollmentRequestStatus.Rejected)
+        if (Status is EnrollmentRequestStatus.Approved or EnrollmentRequestStatus.Rejected or EnrollmentRequestStatus.ConvertedToAssignment)
             throw new InvalidOperationException("This request has already been finalized.");
         if (status is not (EnrollmentRequestStatus.Reviewing or EnrollmentRequestStatus.Approved
             or EnrollmentRequestStatus.Rejected or EnrollmentRequestStatus.NeedsRevision))
@@ -90,6 +90,7 @@ public sealed class EnrollmentRequest : BaseEntity
             throw new InvalidOperationException("This enrollment request already has a lesson assignment.");
 
         LessonAssignmentId = lessonAssignmentId;
+        Status = EnrollmentRequestStatus.ConvertedToAssignment;
         MarkAsUpdated();
     }
 
