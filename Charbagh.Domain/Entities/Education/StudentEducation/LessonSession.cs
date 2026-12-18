@@ -6,6 +6,8 @@ namespace Charbagh.Domain.Entities.Education.StudentEducation
     {
         public Guid LessonAssignmentId { get; private set; }
 
+        public Guid? ClassroomId { get; private set; }
+
         public DateTime SessionDate { get; private set; }
 
         public TimeSpan? StartTime { get; private set; }
@@ -21,6 +23,8 @@ namespace Charbagh.Domain.Entities.Education.StudentEducation
         // Navigation
 
         public LessonAssignment LessonAssignment { get; private set; } = null!;
+
+        public Classroom? Classroom { get; private set; }
 
         public Attendance? Attendance { get; private set; }
 
@@ -102,6 +106,16 @@ namespace Charbagh.Domain.Entities.Education.StudentEducation
             DurationMinutes = durationMinutes;
             TeacherNote = teacherNote;
 
+            MarkAsUpdated();
+        }
+
+        public void AssignClassroom(Guid classroomId)
+        {
+            if (Status != LessonSessionStatus.Scheduled)
+                throw new InvalidOperationException("Only scheduled sessions can be assigned to a classroom.");
+            if (classroomId == Guid.Empty)
+                throw new ArgumentException("Classroom is required.", nameof(classroomId));
+            ClassroomId = classroomId;
             MarkAsUpdated();
         }
 
