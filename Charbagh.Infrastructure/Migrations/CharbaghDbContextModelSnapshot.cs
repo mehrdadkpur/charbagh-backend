@@ -692,7 +692,7 @@ namespace Charbagh.Infrastructure.Migrations
 
                     b.HasIndex("StudentId", "InstrumentId")
                         .IsUnique()
-                        .HasFilter("[Status] IN (1, 2, 3)");
+                        .HasFilter("[Status] IN (1, 2, 3, 5)");
 
                     b.ToTable("EnrollmentRequests", (string)null);
                 });
