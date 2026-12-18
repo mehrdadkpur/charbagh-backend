@@ -17,11 +17,16 @@ public sealed class EnrollmentRequest : BaseEntity
     public DateTime? ReviewedAt { get; private set; }
     public Guid? ReviewedByUserId { get; private set; }
     public Guid? LessonAssignmentId { get; private set; }
+    public DateTime? VisitStartAtUtc { get; private set; }
+    public DateTime? VisitEndAtUtc { get; private set; }
+    public Guid? VisitClassroomId { get; private set; }
+    public DateTime? IntakeCompletedAt { get; private set; }
 
     public Student Student { get; private set; } = null!;
     public Instrument Instrument { get; private set; } = null!;
     public Teacher? Teacher { get; private set; }
     public LessonAssignment? LessonAssignment { get; private set; }
+    public Classroom? VisitClassroom { get; private set; }
 
     private EnrollmentRequest() { }
 
@@ -48,6 +53,37 @@ public sealed class EnrollmentRequest : BaseEntity
 
         return new EnrollmentRequest(studentId, instrumentId, teacherId,
             experienceLevel, preferredSchedule, notes);
+    }
+
+    public void ScheduleInPersonVisit(DateTime startAtUtc, DateTime endAtUtc, Guid classroomId, Guid reviewerId)
+    {
+        if (Status is EnrollmentRequestStatus.Approved or EnrollmentRequestStatus.Rejected or EnrollmentRequestStatus.ConvertedToAssignment)
+            throw new InvalidOperationException("This request cannot be scheduled for an in-person visit in its current state.");
+        if (startAtUtc <= DateTime.UtcNow || endAtUtc <= startAtUtc || classroomId == Guid.Empty || reviewerId == Guid.Empty)
+            throw new ArgumentException("A future visit time, classroom and reviewer are required.");
+        if ((endAtUtc - startAtUtc).TotalMinutes is < 15 or > 90)
+            throw new ArgumentException("Visit duration must be between 15 and 90 minutes.");
+        VisitStartAtUtc = DateTime.SpecifyKind(startAtUtc, DateTimeKind.Utc);
+        VisitEndAtUtc = DateTime.SpecifyKind(endAtUtc, DateTimeKind.Utc);
+        VisitClassroomId = classroomId;
+        IntakeCompletedAt = null;
+        Status = EnrollmentRequestStatus.Approved;
+        ReviewNotes = "زمان مراجعه حضوری تعیین شد.";
+        ReviewedAt = DateTime.UtcNow;
+        ReviewedByUserId = reviewerId;
+        MarkAsUpdated();
+    }
+
+    public void CompleteInPersonIntake()
+    {
+        if (Status != EnrollmentRequestStatus.Approved || !VisitStartAtUtc.HasValue || !VisitEndAtUtc.HasValue)
+            throw new InvalidOperationException("Only an approved request with a scheduled visit can complete intake.");
+        if (VisitStartAtUtc.Value > DateTime.UtcNow)
+            throw new InvalidOperationException("The scheduled visit has not started yet.");
+        if (IntakeCompletedAt.HasValue)
+            throw new InvalidOperationException("In-person intake has already been completed.");
+        IntakeCompletedAt = DateTime.UtcNow;
+        MarkAsUpdated();
     }
 
     public void Review(EnrollmentRequestStatus status, string? reviewNotes, Guid reviewerId)
@@ -84,8 +120,8 @@ public sealed class EnrollmentRequest : BaseEntity
     {
         if (lessonAssignmentId == Guid.Empty)
             throw new ArgumentException("Lesson assignment id is invalid.", nameof(lessonAssignmentId));
-        if (Status != EnrollmentRequestStatus.Approved)
-            throw new InvalidOperationException("Only approved enrollment requests can be linked to a lesson assignment.");
+        if (Status != EnrollmentRequestStatus.Approved || !IntakeCompletedAt.HasValue)
+            throw new InvalidOperationException("Only approved requests with completed in-person intake can be linked to a lesson assignment.");
         if (LessonAssignmentId.HasValue)
             throw new InvalidOperationException("This enrollment request already has a lesson assignment.");
 
