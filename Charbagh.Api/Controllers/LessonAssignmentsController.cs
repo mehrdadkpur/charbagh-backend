@@ -26,14 +26,18 @@ public sealed class LessonAssignmentsController : ControllerBase
     private readonly IMediator _mediator;
     private readonly CharbaghDbContext _context;
     private readonly ICurrentUser _currentUser;
+    private readonly ICurrentBranch _currentBranch;
 
-    public LessonAssignmentsController(IMediator mediator, CharbaghDbContext context, ICurrentUser currentUser)
+    public LessonAssignmentsController(IMediator mediator, CharbaghDbContext context, ICurrentUser currentUser, ICurrentBranch currentBranch)
     {
         _mediator = mediator;
         _context = context;
         _currentUser = currentUser;
+        _currentBranch = currentBranch;
     }
 
+    [Authorize]
+    [HasPermission("LessonAssignments", PermissionAction.Create)]
     [HttpPost]
     public async Task<IActionResult> Create(CreateLessonAssignmentCommand command, CancellationToken cancellationToken)
     {
@@ -57,6 +61,13 @@ public sealed class LessonAssignmentsController : ControllerBase
         if (enrollmentRequest.StudentId != command.StudentId || enrollmentRequest.InstrumentId != command.InstrumentId)
             return BadRequest(new { message = "هنرجو یا ساز تخصیص با درخواست ثبت‌نام مطابقت ندارد." });
 
+        if (!_currentBranch.HasBranch ||
+            !await _context.UserBranches.AnyAsync(x =>
+                x.UserId == enrollmentRequest.Student.UserId &&
+                x.BranchId == _currentBranch.BranchId &&
+                x.IsActive && x.Branch.IsActive, cancellationToken))
+            return Forbid();
+
         if (command.TeacherId == Guid.Empty ||
             !await _context.Teachers.AnyAsync(x =>
                 x.Id == command.TeacherId &&
@@ -67,9 +78,12 @@ public sealed class LessonAssignmentsController : ControllerBase
         var teacherTeachesInstrument = await _context.TeacherInstruments.AnyAsync(x =>
             x.TeacherId == command.TeacherId &&
             x.InstrumentId == enrollmentRequest.InstrumentId &&
-            x.IsActive, cancellationToken);
+            x.IsActive &&
+            x.Teacher.User.UserBranches.Any(branch =>
+                branch.BranchId == _currentBranch.BranchId &&
+                branch.IsActive && branch.Branch.IsActive), cancellationToken);
         if (!teacherTeachesInstrument)
-            return BadRequest(new { message = "مدرس انتخاب‌شده برای ساز این درخواست مجاز نیست." });
+            return BadRequest(new { message = "مدرس انتخاب‌شده برای ساز این درخواست در شعبه فعال نیست." });
 
         try
         {
