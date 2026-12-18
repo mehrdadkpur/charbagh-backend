@@ -95,6 +95,13 @@ public sealed class EnrollmentRequestsController : ControllerBase
         if (hasOpenRequest)
             return Conflict(new { message = "برای این ساز قبلاً درخواست ثبت‌نام ارسال کرده‌اید و هنوز امکان ثبت درخواست جدید وجود ندارد." });
 
+        var hasOngoingAssignment = await _context.LessonAssignments.AnyAsync(x =>
+            x.StudentId == student.Id && x.InstrumentId == body.InstrumentId &&
+            x.Status != LessonAssignmentStatus.Completed && x.Status != LessonAssignmentStatus.Cancelled,
+            cancellationToken);
+        if (hasOngoingAssignment)
+            return Conflict(new { message = "برای این ساز هنوز تخصیص آموزشی فعال یا معلق دارید؛ پس از پایان آن می‌توانید درخواست جدید ثبت کنید." });
+
         EnrollmentRequest request;
         try
         {
