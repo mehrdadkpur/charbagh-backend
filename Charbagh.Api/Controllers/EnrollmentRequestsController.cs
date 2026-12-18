@@ -379,7 +379,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
             var parentNationalityId = body.GuardianNationalityId ?? studentUser.NationalityId;
             if (!await _context.Nationalities.AnyAsync(x => x.Id == parentNationalityId && x.Status == NationalityStatus.Active, cancellationToken))
                 throw new ArgumentException("ملیت والد معتبر نیست.");
-            parentUser = User.Create(studentUser.GuardianFirstName!, studentUser.GuardianLastName!, guardianMobile,
+            parentUser = Charbagh.Domain.Entities.Identity.User.Create(studentUser.GuardianFirstName!, studentUser.GuardianLastName!, guardianMobile,
                 null, parentNationalityId, guardianNationalId, studentUser.GuardianGender!.Value,
                 body.GuardianAddress?.Trim() ?? body.StudentAddress.Trim(), null, null, null);
             parentUser.ConfirmMobile();
@@ -411,11 +411,20 @@ public sealed class EnrollmentRequestsController : ControllerBase
             parentUser.ConfirmMobile();
             parentUser.Activate();
 
-            parentProfile = await _context.Parents.FirstOrDefaultAsync(x => x.UserId == parentUser.Id, cancellationToken);
-            if (parentProfile is null) { parentProfile = Parent.Create(parentUser.Id); parentProfile.Activate(); _context.Parents.Add(parentProfile); }
-            else if (parentProfile.Status is ParentStatus.Blocked or ParentStatus.Suspended)
-                throw new InvalidOperationException("پرونده والد مسدود یا معلق است.");
-            else if (parentProfile.Status == ParentStatus.Pending) parentProfile.Activate();
+            var existingParentProfile = await _context.Parents.FirstOrDefaultAsync(x => x.UserId == parentUser.Id, cancellationToken);
+            if (existingParentProfile is null)
+            {
+                parentProfile = Parent.Create(parentUser.Id);
+                parentProfile.Activate();
+                _context.Parents.Add(parentProfile);
+            }
+            else
+            {
+                parentProfile = existingParentProfile;
+                if (parentProfile.Status is ParentStatus.Blocked or ParentStatus.Suspended)
+                    throw new InvalidOperationException("پرونده والد مسدود یا معلق است.");
+                if (parentProfile.Status == ParentStatus.Pending) parentProfile.Activate();
+            }
 
             var parentBranch = await _context.UserBranches.FirstOrDefaultAsync(x => x.UserId == parentUser.Id && x.BranchId == _currentBranch.BranchId, cancellationToken);
             if (parentBranch is null)
