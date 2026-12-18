@@ -38,13 +38,11 @@ public sealed class LessonAssignmentsController : ControllerBase
     public async Task<IActionResult> Create(CreateLessonAssignmentCommand command, CancellationToken cancellationToken)
     {
         if (!command.EnrollmentRequestId.HasValue)
-        {
-            var standaloneResult = await _mediator.Send(command, cancellationToken);
-            return CreatedAtAction(nameof(GetById), new { id = standaloneResult.Id }, standaloneResult);
-        }
+            return BadRequest(new { message = "ایجاد تخصیص فقط از روی یک درخواست ثبت‌نام تأییدشده امکان‌پذیر است." });
 
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
         var enrollmentRequest = await _context.EnrollmentRequests
+            .Include(x => x.Student)
             .FirstOrDefaultAsync(x => x.Id == command.EnrollmentRequestId.Value, cancellationToken);
 
         if (enrollmentRequest is null)
@@ -58,6 +56,20 @@ public sealed class LessonAssignmentsController : ControllerBase
 
         if (enrollmentRequest.StudentId != command.StudentId || enrollmentRequest.InstrumentId != command.InstrumentId)
             return BadRequest(new { message = "هنرجو یا ساز تخصیص با درخواست ثبت‌نام مطابقت ندارد." });
+
+        if (command.TeacherId == Guid.Empty ||
+            !await _context.Teachers.AnyAsync(x =>
+                x.Id == command.TeacherId &&
+                x.UserId != enrollmentRequest.Student.UserId &&
+                x.Status == TeacherStatus.Active, cancellationToken))
+            return BadRequest(new { message = "مدرس تخصیص باید فعال و متفاوت از هنرجو باشد." });
+
+        var teacherTeachesInstrument = await _context.TeacherInstruments.AnyAsync(x =>
+            x.TeacherId == command.TeacherId &&
+            x.InstrumentId == enrollmentRequest.InstrumentId &&
+            x.IsActive, cancellationToken);
+        if (!teacherTeachesInstrument)
+            return BadRequest(new { message = "مدرس انتخاب‌شده برای ساز این درخواست مجاز نیست." });
 
         try
         {
