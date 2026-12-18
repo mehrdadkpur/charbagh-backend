@@ -369,6 +369,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
         var guardianMobile = studentUser.GuardianMobile!;
         var guardianNationalId = body.GuardianNationalIdentificationNumber!.Trim();
         var parentUser = await _context.Users.FirstOrDefaultAsync(x => x.Mobile == guardianMobile, cancellationToken);
+        Parent parentProfile;
         if (await _context.Users.AnyAsync(x => x.NationalIdentificationNumber == guardianNationalId &&
             (parentUser == null || x.Id != parentUser.Id), cancellationToken))
             throw new InvalidOperationException("کد شناسایی والد قبلاً برای حساب دیگری ثبت شده است.");
@@ -384,7 +385,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
             parentUser.ConfirmMobile();
             parentUser.Activate();
             _context.Users.Add(parentUser);
-            var parentProfile = Parent.Create(parentUser.Id);
+            parentProfile = Parent.Create(parentUser.Id);
             parentProfile.Activate();
             _context.Parents.Add(parentProfile);
             var parentBranch = UserBranch.Create(parentUser.Id, _currentBranch.BranchId, _currentUser.UserId);
@@ -410,7 +411,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
             parentUser.ConfirmMobile();
             parentUser.Activate();
 
-            var parentProfile = await _context.Parents.FirstOrDefaultAsync(x => x.UserId == parentUser.Id, cancellationToken);
+            parentProfile = await _context.Parents.FirstOrDefaultAsync(x => x.UserId == parentUser.Id, cancellationToken);
             if (parentProfile is null) { parentProfile = Parent.Create(parentUser.Id); parentProfile.Activate(); _context.Parents.Add(parentProfile); }
             else if (parentProfile.Status is ParentStatus.Blocked or ParentStatus.Suspended)
                 throw new InvalidOperationException("پرونده والد مسدود یا معلق است.");
@@ -431,9 +432,9 @@ public sealed class EnrollmentRequestsController : ControllerBase
                 _context.UserBranchRoles.Add(UserBranchRole.Create(parentBranch.Id, parentRole.Id, _currentUser.UserId));
         }
 
-        var relation = await _context.StudentParents.FirstOrDefaultAsync(x => x.StudentId == student.Id && x.ParentId == parentUser.Id, cancellationToken);
+        var relation = await _context.StudentParents.FirstOrDefaultAsync(x => x.StudentId == student.Id && x.ParentId == parentProfile.Id, cancellationToken);
         if (relation is null)
-            _context.StudentParents.Add(StudentParent.Create(student.Id, parentUser.Id, studentUser.GuardianRelationship!.Value));
+            _context.StudentParents.Add(StudentParent.Create(student.Id, parentProfile.Id, studentUser.GuardianRelationship!.Value));
         else
             relation.UpdateRelationship(studentUser.GuardianRelationship!.Value);
     }
