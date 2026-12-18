@@ -97,7 +97,9 @@ public sealed class RefreshToken : BaseEntity
             ipAddress?.Trim(),
             userAgent?.Trim(),
             deviceName?.Trim(),
-            loginHistoryId);
+            loginHistoryId,
+            branchId,
+            userBranchRoleId);
 
         refreshToken.MarkAsCreated();
 
