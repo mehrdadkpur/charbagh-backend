@@ -1,5 +1,6 @@
 using Charbagh.Domain.Entities.Finance;
 using Charbagh.Domain.Enums;
+using System.Data;
 using Charbagh.Infrastructure.Persistence.Context;
 using Microsoft.EntityFrameworkCore;
 
@@ -31,6 +32,7 @@ public sealed class LessonAssignmentExpiryHostedService : BackgroundService
     {
         await using var scope = _scopeFactory.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<CharbaghDbContext>();
+        await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var cutoff = DateTime.UtcNow.AddMonths(-1);
         var assignments = await context.LessonAssignments
             .Where(x => (x.Status == LessonAssignmentStatus.PendingTeacherApproval ||
@@ -38,7 +40,7 @@ public sealed class LessonAssignmentExpiryHostedService : BackgroundService
                          x.Status == LessonAssignmentStatus.AwaitingInitialPayment) &&
                         (x.UpdatedAt ?? x.CreatedAt) <= cutoff)
             .ToListAsync(cancellationToken);
-        if (assignments.Count == 0) return;
+        if (assignments.Count == 0) { await transaction.CommitAsync(cancellationToken); return; }
 
         foreach (var assignment in assignments)
         {
@@ -54,6 +56,7 @@ public sealed class LessonAssignmentExpiryHostedService : BackgroundService
         }
 
         await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         _logger.LogInformation("Expired {Count} lesson assignments that were not started within one month.", assignments.Count);
     }
 }
