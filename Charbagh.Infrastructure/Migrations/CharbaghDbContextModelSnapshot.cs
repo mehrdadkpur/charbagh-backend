@@ -637,6 +637,8 @@ namespace Charbagh.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("IntakeCompletedAt").HasColumnType("datetime2");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -677,6 +679,12 @@ namespace Charbagh.Infrastructure.Migrations
                     b.Property<Guid?>("TeacherId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("VisitEndAtUtc").HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("VisitStartAtUtc").HasColumnType("datetime2");
+
+                    b.Property<Guid?>("VisitClassroomId").HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
@@ -689,6 +697,8 @@ namespace Charbagh.Infrastructure.Migrations
                         .HasFilter("[LessonAssignmentId] IS NOT NULL");
 
                     b.HasIndex("TeacherId");
+
+                    b.HasIndex("VisitClassroomId");
 
                     b.HasIndex("StudentId", "InstrumentId")
                         .IsUnique()
@@ -1024,6 +1034,11 @@ namespace Charbagh.Infrastructure.Migrations
                 {
                     b.HasOne("Charbagh.Domain.Entities.Branches.Branch", "Branch").WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("Charbagh.Domain.Entities.Branches.Classroom", "Classroom").WithMany().HasForeignKey("ClassroomId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("Charbagh.Domain.Entities.Branches.Classroom", "VisitClassroom")
+                        .WithMany()
+                        .HasForeignKey("VisitClassroomId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Charbagh.Domain.Entities.Education.StudentEducation.LessonAssignment", "LessonAssignment").WithMany().HasForeignKey("LessonAssignmentId").OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("Charbagh.Domain.Entities.Education.StudentEducation.LessonSession", "LessonSession").WithMany().HasForeignKey("LessonSessionId").OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("Charbagh.Domain.Entities.People.Teacher", "Teacher").WithMany().HasForeignKey("TeacherId").OnDelete(DeleteBehavior.Restrict).IsRequired();
@@ -2574,6 +2589,7 @@ namespace Charbagh.Infrastructure.Migrations
                     b.Navigation("Student");
 
                     b.Navigation("Teacher");
+                    b.Navigation("VisitClassroom");
                 });
 
             modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.Evaluation", b =>
