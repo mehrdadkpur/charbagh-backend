@@ -19,15 +19,18 @@ public sealed class EnrollmentRequestsController : ControllerBase
     private readonly CharbaghDbContext _context;
     private readonly ICurrentUser _currentUser;
     private readonly IStudentCodeGenerator _studentCodeGenerator;
+    private readonly ICurrentBranch _currentBranch;
 
     public EnrollmentRequestsController(
         CharbaghDbContext context,
         ICurrentUser currentUser,
-        IStudentCodeGenerator studentCodeGenerator)
+        IStudentCodeGenerator studentCodeGenerator,
+        ICurrentBranch currentBranch)
     {
         _context = context;
         _currentUser = currentUser;
         _studentCodeGenerator = studentCodeGenerator;
+        _currentBranch = currentBranch;
     }
 
     [HttpPost]
@@ -62,6 +65,13 @@ public sealed class EnrollmentRequestsController : ControllerBase
         }
 
         if (student.Status is StudentStatus.Blocked or StudentStatus.Suspended)
+            return Forbid();
+
+        if (!_currentBranch.HasBranch ||
+            !await _context.UserBranches.AnyAsync(x =>
+                x.UserId == _currentUser.UserId &&
+                x.BranchId == _currentBranch.BranchId &&
+                x.IsActive && x.Branch.IsActive, cancellationToken))
             return Forbid();
 
         var hasOpenRequest = await _context.EnrollmentRequests.AnyAsync(x =>
@@ -149,8 +159,14 @@ public sealed class EnrollmentRequestsController : ControllerBase
     [HasPermission("EnrollmentRequests", PermissionAction.View)]
     public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
     {
+        if (!_currentBranch.HasBranch)
+            return Forbid();
+
         var requests = await _context.EnrollmentRequests
             .AsNoTracking()
+            .Where(x => x.Student.User.UserBranches.Any(branch =>
+                branch.BranchId == _currentBranch.BranchId &&
+                branch.IsActive && branch.Branch.IsActive))
             .OrderByDescending(x => x.CreatedAt)
             .Select(x => new
             {
@@ -189,6 +205,13 @@ public sealed class EnrollmentRequestsController : ControllerBase
 
         if (request is null)
             return NotFound();
+
+        if (!_currentBranch.HasBranch ||
+            !await _context.UserBranches.AnyAsync(x =>
+                x.UserId == request.Student.UserId &&
+                x.BranchId == _currentBranch.BranchId &&
+                x.IsActive && x.Branch.IsActive, cancellationToken))
+            return Forbid();
 
         if (!Enum.IsDefined(typeof(EnrollmentRequestStatus), body.Status))
             return BadRequest(new { message = "وضعیت انتخاب‌شده معتبر نیست." });
