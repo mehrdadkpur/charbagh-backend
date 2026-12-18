@@ -58,7 +58,8 @@ public sealed class EnrollmentRequest : BaseEntity
 
     public void ScheduleInPersonVisit(DateTime startAtUtc, DateTime endAtUtc, Guid classroomId, Guid reviewerId)
     {
-        if (Status is EnrollmentRequestStatus.Approved or EnrollmentRequestStatus.Rejected or EnrollmentRequestStatus.ConvertedToAssignment)
+        if (Status is EnrollmentRequestStatus.Rejected or EnrollmentRequestStatus.ConvertedToAssignment ||
+            (Status == EnrollmentRequestStatus.Approved && VisitStartAtUtc.HasValue))
             throw new InvalidOperationException("This request cannot be scheduled for an in-person visit in its current state.");
         if (startAtUtc <= DateTime.UtcNow || endAtUtc <= startAtUtc || classroomId == Guid.Empty || reviewerId == Guid.Empty)
             throw new ArgumentException("A future visit time, classroom and reviewer are required.");
