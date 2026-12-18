@@ -342,7 +342,7 @@ public sealed class AuthenticationController : ControllerBase
             .Select(x => new
             {
                 x.Id, x.FirstName, x.LastName, x.Mobile, x.Email, x.Gender, x.BirthDate,
-                x.Address, x.NationalIdentificationNumber, x.GuardianFirstName,
+                x.Address, x.Email, x.Bio, x.ProfileImageUrl, x.NationalIdentificationNumber, x.GuardianFirstName,
                 x.GuardianLastName, x.GuardianMobile, x.GuardianGender,
                 x.GuardianRelationship, x.GuardianMobileVerifiedAt,
                 IsStudent = x.Student != null
