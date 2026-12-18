@@ -1,3 +1,6 @@
+using Charbagh.Domain.Entities.Finance;
+using Charbagh.Domain.Entities.Branches;
+using Charbagh.Domain.Entities.Identity;
 using Charbagh.Api.Authorization;
 using Charbagh.Application.Abstractions.Persistence;
 using Charbagh.Application.Abstractions.Security;
@@ -198,6 +201,10 @@ public sealed class EnrollmentRequestsController : ControllerBase
                 x.ReviewNotes,
                 x.CreatedAt,
                 x.ReviewedAt,
+                x.VisitStartAtUtc,
+                x.VisitEndAtUtc,
+                VisitClassroomName = x.VisitClassroom == null ? null : x.VisitClassroom.Name,
+                x.IntakeCompletedAt,
                 StudentCode = x.Student.StudentCode
             })
             .ToListAsync(cancellationToken);
@@ -235,11 +242,198 @@ public sealed class EnrollmentRequestsController : ControllerBase
                 x.LessonAssignmentId,
                 x.ReviewNotes,
                 x.CreatedAt,
-                x.ReviewedAt
+                x.ReviewedAt,
+                x.VisitStartAtUtc,
+                x.VisitEndAtUtc,
+                VisitClassroomName = x.VisitClassroom == null ? null : x.VisitClassroom.Name,
+                x.IntakeCompletedAt,
+                GuardianFirstName = x.Student.User.GuardianFirstName,
+                GuardianLastName = x.Student.User.GuardianLastName,
+                GuardianMobile = x.Student.User.GuardianMobile,
+                GuardianGender = x.Student.User.GuardianGender,
+                GuardianRelationship = x.Student.User.GuardianRelationship,
+                StudentBirthDate = x.Student.User.BirthDate,
+                StudentNationalIdentificationNumber = x.Student.User.NationalIdentificationNumber
             })
             .ToListAsync(cancellationToken);
 
         return Ok(requests);
+    }
+
+    [HttpPost("{id:guid}/schedule-visit")]
+    [HasPermission("EnrollmentRequests", PermissionAction.Approve)]
+    public async Task<IActionResult> ScheduleVisit(Guid id, [FromBody] ScheduleEnrollmentVisitRequest body, CancellationToken cancellationToken)
+    {
+        if (!await IsEducationManagerAsync(cancellationToken)) return Forbid();
+        if (!_currentBranch.HasBranch || body.ClassroomId == Guid.Empty || body.StartAtUtc.Offset != TimeSpan.Zero)
+            return BadRequest(new { message = "شعبه، اتاق و زمان مراجعه معتبر نیست." });
+        var start = body.StartAtUtc.UtcDateTime;
+        var end = start.AddMinutes(body.DurationMinutes);
+        if (start <= DateTime.UtcNow || body.DurationMinutes is < 15 or > 90)
+            return BadRequest(new { message = "زمان مراجعه باید در آینده و مدت آن بین ۱۵ تا ۹۰ دقیقه باشد." });
+
+        await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+        var request = await _context.EnrollmentRequests.Include(x => x.Student)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (request is null) return NotFound();
+        if (!await _context.UserBranches.AnyAsync(x => x.UserId == request.Student.UserId &&
+            x.BranchId == _currentBranch.BranchId && x.IsActive && x.Branch.IsActive, cancellationToken)) return Forbid();
+        var classroom = await _context.Classrooms.FirstOrDefaultAsync(x => x.Id == body.ClassroomId &&
+            x.BranchId == _currentBranch.BranchId && x.IsActive && x.Capacity >= 1, cancellationToken);
+        if (classroom is null) return BadRequest(new { message = "اتاق انتخاب‌شده فعال یا متعلق به شعبه جاری نیست." });
+
+        var visitConflict = await _context.EnrollmentRequests.AnyAsync(x => x.Id != id &&
+            x.VisitClassroomId == classroom.Id && x.VisitStartAtUtc < end && x.VisitEndAtUtc > start &&
+            x.Status == EnrollmentRequestStatus.Approved && !x.IntakeCompletedAt.HasValue, cancellationToken);
+        var availabilityConflict = await _context.TeacherAvailabilitySlots.AnyAsync(x => x.ClassroomId == classroom.Id &&
+            x.IsActive && x.StartAtUtc < end && x.EndAtUtc > start, cancellationToken);
+        if (visitConflict || availabilityConflict)
+            return Conflict(new { message = "این اتاق در زمان انتخاب‌شده ظرفیت آزاد ندارد." });
+
+        try
+        {
+            request.ScheduleInPersonVisit(start, end, classroom.Id, _currentUser.UserId);
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return Ok(new { request.Id, request.Status, request.VisitStartAtUtc, request.VisitEndAtUtc, request.VisitClassroomId });
+        }
+        catch (InvalidOperationException exception) { await transaction.RollbackAsync(cancellationToken); return Conflict(new { message = exception.Message }); }
+        catch (ArgumentException exception) { await transaction.RollbackAsync(cancellationToken); return BadRequest(new { message = exception.Message }); }
+    }
+
+    [HttpPost("{id:guid}/complete-intake")]
+    [HasPermission("EnrollmentRequests", PermissionAction.Update)]
+    public async Task<IActionResult> CompleteIntake(Guid id, [FromBody] CompleteEnrollmentIntakeRequest body, CancellationToken cancellationToken)
+    {
+        if (!await IsEducationManagerAsync(cancellationToken)) return Forbid();
+        if (!_currentBranch.HasBranch || string.IsNullOrWhiteSpace(body.StudentNationalIdentificationNumber) ||
+            body.StudentNationalIdentificationNumber.Trim().Length > 30 || string.IsNullOrWhiteSpace(body.StudentAddress) ||
+            body.StudentAddress.Trim().Length > 500)
+            return BadRequest(new { message = "کد شناسایی و نشانی هنرجو را به‌درستی تکمیل کنید." });
+
+        await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+        var request = await _context.EnrollmentRequests.Include(x => x.Student).ThenInclude(x => x.User)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (request is null) return NotFound();
+        if (request.Status != EnrollmentRequestStatus.Approved || !request.VisitStartAtUtc.HasValue)
+            return Conflict(new { message = "ابتدا باید زمان مراجعه حضوری برای درخواست تعیین شده باشد." });
+        if (!await _context.UserBranches.AnyAsync(x => x.UserId == request.Student.UserId &&
+            x.BranchId == _currentBranch.BranchId && x.IsActive && x.Branch.IsActive, cancellationToken)) return Forbid();
+
+        var studentUser = request.Student.User;
+        var studentNationalityId = body.StudentNationalityId ?? studentUser.NationalityId;
+        if (!await _context.Nationalities.AnyAsync(x => x.Id == studentNationalityId && x.Status == NationalityStatus.Active, cancellationToken))
+            return BadRequest(new { message = "ملیت هنرجو معتبر نیست." });
+        var studentNationalId = body.StudentNationalIdentificationNumber.Trim();
+        if (await _context.Users.AnyAsync(x => x.Id != studentUser.Id && x.NationalIdentificationNumber == studentNationalId, cancellationToken))
+            return Conflict(new { message = "کد شناسایی هنرجو قبلاً ثبت شده است." });
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var age = today.Year - studentUser.BirthDate!.Value.Year;
+        if (studentUser.BirthDate.Value > today.AddYears(-age)) age--;
+        var isMinor = age < 18;
+        if (isMinor && (!studentUser.GuardianMobileVerifiedAt.HasValue ||
+            string.IsNullOrWhiteSpace(studentUser.GuardianMobile) ||
+            string.IsNullOrWhiteSpace(body.GuardianNationalIdentificationNumber) ||
+            body.GuardianNationalIdentificationNumber.Trim().Length > 30))
+            return Conflict(new { message = "برای تکمیل پرونده هنرجوی زیر ۱۸ سال، کد شناسایی والد تأییدشده نیز الزامی است." });
+
+        try
+        {
+            studentUser.Update(studentUser.FirstName, studentUser.LastName, studentUser.Mobile, studentUser.Email,
+                studentNationalityId, studentNationalId, studentUser.Gender, body.StudentAddress.Trim(),
+                studentUser.BirthDate, studentUser.Bio, studentUser.ProfileImageUrl);
+
+            if (isMinor)
+                await EnsureVerifiedParentRelationshipAsync(request.Student, studentUser, body, cancellationToken);
+
+            request.Student.Activate();
+            request.CompleteInPersonIntake();
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return Ok(new { request.Id, request.IntakeCompletedAt, StudentId = request.StudentId });
+        }
+        catch (InvalidOperationException exception) { await transaction.RollbackAsync(cancellationToken); return Conflict(new { message = exception.Message }); }
+        catch (ArgumentException exception) { await transaction.RollbackAsync(cancellationToken); return BadRequest(new { message = exception.Message }); }
+        catch (DbUpdateException) { await transaction.RollbackAsync(cancellationToken); return Conflict(new { message = "اطلاعات هویتی یا ارتباط والد قبلاً ثبت شده است." }); }
+    }
+
+    private async Task EnsureVerifiedParentRelationshipAsync(Student student, User studentUser, CompleteEnrollmentIntakeRequest body, CancellationToken cancellationToken)
+    {
+        var guardianMobile = studentUser.GuardianMobile!;
+        var guardianNationalId = body.GuardianNationalIdentificationNumber!.Trim();
+        var parentUser = await _context.Users.FirstOrDefaultAsync(x => x.Mobile == guardianMobile, cancellationToken);
+        if (await _context.Users.AnyAsync(x => x.NationalIdentificationNumber == guardianNationalId &&
+            (parentUser == null || x.Id != parentUser.Id), cancellationToken))
+            throw new InvalidOperationException("کد شناسایی والد قبلاً برای حساب دیگری ثبت شده است.");
+
+        if (parentUser is null)
+        {
+            var parentNationalityId = body.GuardianNationalityId ?? studentUser.NationalityId;
+            if (!await _context.Nationalities.AnyAsync(x => x.Id == parentNationalityId && x.Status == NationalityStatus.Active, cancellationToken))
+                throw new ArgumentException("ملیت والد معتبر نیست.");
+            parentUser = User.Create(studentUser.GuardianFirstName!, studentUser.GuardianLastName!, guardianMobile,
+                null, parentNationalityId, guardianNationalId, studentUser.GuardianGender!.Value,
+                body.GuardianAddress?.Trim() ?? body.StudentAddress.Trim(), null, null, null);
+            parentUser.ConfirmMobile();
+            parentUser.Activate();
+            _context.Users.Add(parentUser);
+            var parentProfile = Parent.Create(parentUser.Id);
+            parentProfile.Activate();
+            _context.Parents.Add(parentProfile);
+            var parentBranch = UserBranch.Create(parentUser.Id, _currentBranch.BranchId, _currentUser.UserId);
+            parentBranch.SetAsDefault();
+            _context.UserBranches.Add(parentBranch);
+            var parentRole = await _context.Roles.FirstOrDefaultAsync(x => x.Name == "Parent" && x.IsActive, cancellationToken)
+                ?? throw new InvalidOperationException("نقش والد در سامانه تعریف نشده است.");
+            _context.UserBranchRoles.Add(UserBranchRole.Create(parentBranch.Id, parentRole.Id, _currentUser.UserId));
+        }
+        else
+        {
+            if (parentUser.Status is UserStatus.Blocked or UserStatus.Suspended)
+                throw new InvalidOperationException("حساب والد غیرفعال است و امکان اتصال آن به پرونده هنرجو وجود ندارد.");
+            if (!parentUser.NationalIdentificationNumber.StartsWith("PENDING-", StringComparison.Ordinal) &&
+                parentUser.NationalIdentificationNumber != guardianNationalId)
+                throw new InvalidOperationException("کد شناسایی واردشده با حساب موجود والد مطابقت ندارد.");
+            var parentNationalityId = body.GuardianNationalityId ?? parentUser.NationalityId;
+            parentUser.Update(parentUser.FirstName, parentUser.LastName, parentUser.Mobile, parentUser.Email,
+                parentNationalityId, guardianNationalId, studentUser.GuardianGender!.Value,
+                body.GuardianAddress?.Trim() ?? body.StudentAddress.Trim(), parentUser.BirthDate, parentUser.Bio, parentUser.ProfileImageUrl);
+            parentUser.ConfirmMobile();
+            parentUser.Activate();
+
+            var parentProfile = await _context.Parents.FirstOrDefaultAsync(x => x.UserId == parentUser.Id, cancellationToken);
+            if (parentProfile is null) { parentProfile = Parent.Create(parentUser.Id); parentProfile.Activate(); _context.Parents.Add(parentProfile); }
+            else if (parentProfile.Status == ParentStatus.Pending) parentProfile.Activate();
+
+            var parentBranch = await _context.UserBranches.FirstOrDefaultAsync(x => x.UserId == parentUser.Id && x.BranchId == _currentBranch.BranchId, cancellationToken);
+            if (parentBranch is null)
+            {
+                parentBranch = UserBranch.Create(parentUser.Id, _currentBranch.BranchId, _currentUser.UserId);
+                if (!await _context.UserBranches.AnyAsync(x => x.UserId == parentUser.Id && x.IsActive && x.IsDefault, cancellationToken)) parentBranch.SetAsDefault();
+                _context.UserBranches.Add(parentBranch);
+            }
+            else if (!parentBranch.IsActive) parentBranch.Activate();
+
+            var parentRole = await _context.Roles.FirstOrDefaultAsync(x => x.Name == "Parent" && x.IsActive, cancellationToken)
+                ?? throw new InvalidOperationException("نقش والد در سامانه تعریف نشده است.");
+            if (!await _context.UserBranchRoles.AnyAsync(x => x.UserBranchId == parentBranch.Id && x.RoleId == parentRole.Id && x.IsActive, cancellationToken))
+                _context.UserBranchRoles.Add(UserBranchRole.Create(parentBranch.Id, parentRole.Id, _currentUser.UserId));
+        }
+
+        var relation = await _context.StudentParents.FirstOrDefaultAsync(x => x.StudentId == student.Id && x.ParentId == parentUser.Id, cancellationToken);
+        if (relation is null)
+            _context.StudentParents.Add(StudentParent.Create(student.Id, parentUser.Id, studentUser.GuardianRelationship!.Value));
+        else
+            relation.UpdateRelationship(studentUser.GuardianRelationship!.Value);
+    }
+
+    private async Task<bool> IsEducationManagerAsync(CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch || !Guid.TryParse(User.FindFirst("user_branch_role_id")?.Value, out var roleId)) return false;
+        return await _context.UserBranchRoles.AnyAsync(x => x.Id == roleId && x.UserBranch.UserId == _currentUser.UserId &&
+            x.UserBranch.BranchId == _currentBranch.BranchId && x.UserBranch.IsActive && x.UserBranch.Branch.IsActive &&
+            x.IsActive && x.Role.IsActive && x.Role.Name == "EducationManager", cancellationToken);
     }
 
     [HttpPatch("{id:guid}/review")]
@@ -266,12 +460,13 @@ public sealed class EnrollmentRequestsController : ControllerBase
         if (!Enum.IsDefined(typeof(EnrollmentRequestStatus), body.Status))
             return BadRequest(new { message = "وضعیت انتخاب‌شده معتبر نیست." });
 
+        var newStatus = (EnrollmentRequestStatus)body.Status;
+        if (newStatus == EnrollmentRequestStatus.Approved)
+            return Conflict(new { message = "تأیید درخواست باید همراه با تعیین وقت مراجعه حضوری از مسیر زمان‌بندی مراجعه انجام شود." });
+
         try
         {
-            var newStatus = (EnrollmentRequestStatus)body.Status;
             request.Review(newStatus, body.ReviewNotes, _currentUser.UserId);
-            if (newStatus == EnrollmentRequestStatus.Approved && request.Student.Status == StudentStatus.Pending)
-                request.Student.Activate();
             await _context.SaveChangesAsync(cancellationToken);
         }
         catch (InvalidOperationException exception)
@@ -299,4 +494,6 @@ public sealed record CreateEnrollmentRequestBody(
     string? Notes);
 
 public sealed record ReviewEnrollmentRequestBody(int Status, string? ReviewNotes);
+public sealed record ScheduleEnrollmentVisitRequest(DateTimeOffset StartAtUtc, int DurationMinutes, Guid ClassroomId);
+public sealed record CompleteEnrollmentIntakeRequest(string StudentNationalIdentificationNumber, Guid? StudentNationalityId, string StudentAddress, string? GuardianNationalIdentificationNumber, Guid? GuardianNationalityId, string? GuardianAddress);
 public sealed record ReviseEnrollmentRequestBody(string? ExperienceLevel, string? PreferredSchedule, string? Notes);
