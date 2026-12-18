@@ -76,7 +76,13 @@ public sealed class LessonSessionsController : ControllerBase
             return NotFound();
 
         var assignment = session.LessonAssignment;
-        if (assignment.PaymentPlan == PaymentPlanType.PerSession)
+        var isPaidInitialSession = assignment.Status == LessonAssignmentStatus.AwaitingFirstSession;
+        if (isPaidInitialSession)
+        {
+            assignment.ActivateAfterFirstSession();
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        else if (assignment.Status == LessonAssignmentStatus.Active && assignment.PaymentPlan == PaymentPlanType.PerSession)
         {
             if (assignment.SessionFee <= 0)
                 return Conflict(new { message = "هزینه هر جلسه برای این تخصیص تعیین نشده است؛ فاکتور صادر نشد." });
