@@ -29,6 +29,7 @@ public sealed class CharbaghDbContext : DbContext
     public DbSet<LessonAssignment> LessonAssignments => Set<LessonAssignment>();
     public DbSet<TeachingPlan> TeachingPlans => Set<TeachingPlan>();
     public DbSet<LessonSession> LessonSessions => Set<LessonSession>();
+    public DbSet<TeacherAvailabilitySlot> TeacherAvailabilitySlots => Set<TeacherAvailabilitySlot>();
     public DbSet<LessonContent> LessonContents => Set<LessonContent>();
     public DbSet<Attendance> Attendances => Set<Attendance>();
     public DbSet<PracticeAssignment> PracticeAssignments => Set<PracticeAssignment>();
