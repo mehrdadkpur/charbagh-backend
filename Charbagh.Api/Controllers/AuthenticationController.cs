@@ -303,7 +303,7 @@ public sealed class AuthenticationController : ControllerBase
         var refreshToken = RefreshToken.Create(
             user.Id, refreshTokenValue, DateTime.UtcNow.AddDays(refreshDays),
             HttpContext.Connection.RemoteIpAddress?.ToString(),
-            Request.Headers["User-Agent"].ToString(), loginHistoryId: null);
+            Request.Headers["User-Agent"].ToString(), loginHistoryId: null, branchId: branch.BranchId, userBranchRoleId: activeRole.Id);
         var history = LoginHistory.Create(user.Id, mobile, true,
             ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(),
             userAgent: Request.Headers["User-Agent"].ToString());
