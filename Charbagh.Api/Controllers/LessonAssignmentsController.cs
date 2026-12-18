@@ -167,9 +167,12 @@ public sealed class LessonAssignmentsController : ControllerBase
                 .SetProperty(x => x.UpdatedAt, DateTime.UtcNow), cancellationToken);
         if (reserved != 1) return Conflict(new { message = "این زمان هم‌زمان توسط هنرجوی دیگری رزرو شد." });
 
+        var localStart = ToTehranLocal(slot.StartAtUtc);
+        var localEnd = ToTehranLocal(slot.EndAtUtc);
         var duration = (int)(slot.EndAtUtc - slot.StartAtUtc).TotalMinutes;
-        var session = LessonSession.Create(assignment.Id, slot.StartAtUtc,
-            slot.StartAtUtc.TimeOfDay, slot.EndAtUtc.TimeOfDay, duration, "جلسه اول؛ رزرو توسط هنرجو");
+        var session = LessonSession.Create(assignment.Id, localStart.Date,
+            localStart.TimeOfDay, localEnd.TimeOfDay, duration, "جلسه اول؛ رزرو توسط هنرجو");
+        session.AssignClassroom(slot.ClassroomId);
         _context.LessonSessions.Add(session);
         await _context.SaveChangesAsync(cancellationToken);
         await _context.TeacherAvailabilitySlots.Where(x => x.Id == slot.Id)
@@ -283,6 +286,14 @@ public sealed class LessonAssignmentsController : ControllerBase
             await transaction.RollbackAsync(cancellationToken);
             return BadRequest(new { message = exception.Message });
         }
+    }
+
+    private static DateTime ToTehranLocal(DateTime utc)
+    {
+        var normalized = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+        try { return TimeZoneInfo.ConvertTimeFromUtc(normalized, TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran")); }
+        catch (TimeZoneNotFoundException) { return DateTime.SpecifyKind(normalized.AddHours(3.5), DateTimeKind.Unspecified); }
+        catch (InvalidTimeZoneException) { return DateTime.SpecifyKind(normalized.AddHours(3.5), DateTimeKind.Unspecified); }
     }
 
     private async Task<bool> IsEducationManagerAsync(CancellationToken cancellationToken)
