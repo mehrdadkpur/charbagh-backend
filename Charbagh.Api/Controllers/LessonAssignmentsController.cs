@@ -129,7 +129,8 @@ public sealed class LessonAssignmentsController : ControllerBase
 
         var slots = await _context.TeacherAvailabilitySlots.AsNoTracking()
             .Where(x => x.TeacherId == assignment.TeacherId && x.BranchId == _currentBranch.BranchId &&
-                x.IsActive && !x.IsBooked && x.StartAtUtc > DateTime.UtcNow)
+                x.IsActive && !x.IsBooked && x.StartAtUtc > DateTime.UtcNow &&
+                x.Teacher.Status == TeacherStatus.Active && x.Classroom.IsActive && x.Classroom.BranchId == _currentBranch.BranchId)
             .OrderBy(x => x.StartAtUtc)
             .Select(x => new { x.Id, x.StartAtUtc, x.EndAtUtc, ClassroomName = x.Classroom.Name })
             .ToListAsync(cancellationToken);
@@ -156,7 +157,8 @@ public sealed class LessonAssignmentsController : ControllerBase
 
         var slot = await _context.TeacherAvailabilitySlots.AsNoTracking().FirstOrDefaultAsync(x =>
             x.Id == request.SlotId && x.TeacherId == assignment.TeacherId && x.BranchId == _currentBranch.BranchId &&
-            x.IsActive && !x.IsBooked && x.StartAtUtc > DateTime.UtcNow, cancellationToken);
+            x.IsActive && !x.IsBooked && x.StartAtUtc > DateTime.UtcNow &&
+            x.Teacher.Status == TeacherStatus.Active && x.Classroom.IsActive && x.Classroom.BranchId == _currentBranch.BranchId, cancellationToken);
         if (slot is null) return Conflict(new { message = "این زمان دیگر در دسترس نیست؛ لطفاً زمان دیگری انتخاب کنید." });
         var localSlotStart = ToTehranLocal(slot.StartAtUtc);
         var localSlotEnd = ToTehranLocal(slot.EndAtUtc);
