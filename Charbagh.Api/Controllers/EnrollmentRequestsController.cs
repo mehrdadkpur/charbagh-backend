@@ -46,21 +46,31 @@ public sealed class EnrollmentRequestsController : ControllerBase
         if (!instrumentExists)
             return NotFound(new { message = "ساز موردنظر پیدا نشد." });
 
+        var applicant = await _context.Users
+            .FirstOrDefaultAsync(x => x.Id == _currentUser.UserId && x.Status == UserStatus.Active && x.MobileConfirmed, cancellationToken);
+        if (applicant is null)
+            return Unauthorized();
+        if (!applicant.BirthDate.HasValue)
+            return Conflict(new { message = "ابتدا تاریخ تولد و اطلاعات پایه پروفایل خود را تکمیل کنید." });
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var age = today.Year - applicant.BirthDate.Value.Year;
+        if (applicant.BirthDate.Value > today.AddYears(-age)) age--;
+        if (age < 18 && (!applicant.GuardianMobileVerifiedAt.HasValue ||
+            string.IsNullOrWhiteSpace(applicant.GuardianMobile) ||
+            applicant.GuardianMobileVerifiedAt.Value < applicant.CreatedAt))
+            return Conflict(new { message = "برای ثبت درخواست، تأیید پیامکی والد یا سرپرست قانونی الزامی است." });
+
         var student = await _context.Students
             .FirstOrDefaultAsync(x => x.UserId == _currentUser.UserId, cancellationToken);
 
         if (student is null)
         {
-            var userExists = await _context.Users
-                .AnyAsync(x => x.Id == _currentUser.UserId, cancellationToken);
-            if (!userExists)
-                return Unauthorized();
-
             var studentCode = await _studentCodeGenerator.GenerateAsync(cancellationToken);
             student = Student.Create(
                 _currentUser.UserId,
                 studentCode,
-                DateOnly.FromDateTime(DateTime.UtcNow));
+                today);
             await _context.Students.AddAsync(student, cancellationToken);
         }
 
