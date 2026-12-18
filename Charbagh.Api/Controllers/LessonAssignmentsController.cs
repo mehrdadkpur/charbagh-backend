@@ -100,7 +100,7 @@ public sealed class LessonAssignmentsController : ControllerBase
         {
             var stagedCommand = command with
             {
-                StartDate = DateOnly.FromDateTime(DateTime.UtcNow),
+                StartDate = DateOnly.FromDateTime(ToTehranLocal(DateTime.UtcNow)),
                 SessionFee = 0m,
                 PaymentPlan = PaymentPlanType.PerSession,
                 PackageSessionCount = null,
