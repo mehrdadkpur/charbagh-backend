@@ -76,10 +76,11 @@ public sealed class RefreshTokenHandler
                 "No active default branch is assigned to this user.");
 
         var branchId = userBranch.BranchId;
-        var hasActiveRole = await _permissionChecker.HasAnyActiveRoleAsync(
-            user.Id, branchId, cancellationToken);
-
-        if (!hasActiveRole)
+        var activeUserBranchRole = userBranch.UserBranchRoles
+            .Where(x => x.IsActive && x.Role.IsActive)
+            .OrderBy(x => x.AssignedAt)
+            .FirstOrDefault();
+        if (activeUserBranchRole is null)
             throw new UnauthorizedAccessException(
                 "No active role is assigned to this user in the selected branch.");
 
@@ -89,7 +90,8 @@ public sealed class RefreshTokenHandler
                 branchId,
                 user.Mobile,
                 user.FullName,
-                user.SecurityStamp);
+                user.SecurityStamp,
+                activeUserBranchRole.Id);
 
         var newRefreshTokenValue =
             _refreshTokenGenerator.Generate();
