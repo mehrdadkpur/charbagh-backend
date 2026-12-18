@@ -38,6 +38,7 @@ builder.Services.AddCors(options =>
 });
 builder.Services.AddControllers();
 builder.Services.AddHostedService<ExpenseRecurrenceHostedService>();
+builder.Services.AddHostedService<LessonAssignmentExpiryHostedService>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
