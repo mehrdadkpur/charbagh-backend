@@ -79,7 +79,8 @@ public sealed class EnrollmentRequestsController : ControllerBase
             x.InstrumentId == body.InstrumentId &&
             (x.Status == EnrollmentRequestStatus.Pending ||
              x.Status == EnrollmentRequestStatus.Reviewing ||
-             x.Status == EnrollmentRequestStatus.Approved),
+             x.Status == EnrollmentRequestStatus.Approved ||
+             x.Status == EnrollmentRequestStatus.NeedsRevision),
             cancellationToken);
 
         if (hasOpenRequest)
@@ -124,6 +125,38 @@ public sealed class EnrollmentRequestsController : ControllerBase
                 student.StudentCode,
                 request.CreatedAt
             });
+    }
+
+    [HttpPatch("{id:guid}/revise")]
+    public async Task<IActionResult> Revise(
+        Guid id,
+        [FromBody] ReviseEnrollmentRequestBody body,
+        CancellationToken cancellationToken)
+    {
+        var request = await _context.EnrollmentRequests
+            .Include(x => x.Student)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+        if (request is null)
+            return NotFound();
+
+        if (request.Student.UserId != _currentUser.UserId)
+            return Forbid();
+
+        try
+        {
+            request.ReviseApplicantDetails(body.ExperienceLevel, body.PreferredSchedule, body.Notes);
+            await _context.SaveChangesAsync(cancellationToken);
+            return Ok(new { request.Id, request.Status, request.CreatedAt });
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Conflict(new { message = exception.Message });
+        }
+        catch (ArgumentException exception)
+        {
+            return BadRequest(new { message = exception.Message });
+        }
     }
 
     [HttpGet("mine")]
@@ -249,3 +282,4 @@ public sealed record CreateEnrollmentRequestBody(
     string? Notes);
 
 public sealed record ReviewEnrollmentRequestBody(int Status, string? ReviewNotes);
+public sealed record ReviseEnrollmentRequestBody(string? ExperienceLevel, string? PreferredSchedule, string? Notes);
