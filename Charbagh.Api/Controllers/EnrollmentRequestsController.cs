@@ -41,6 +41,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
         [FromBody] CreateEnrollmentRequestBody body,
         CancellationToken cancellationToken)
     {
+        if (!await IsCurrentStudentRoleAsync(cancellationToken)) return Forbid();
         if (body.InstrumentId == Guid.Empty)
             return BadRequest(new { message = "ساز انتخاب‌شده معتبر نیست." });
 
@@ -153,6 +154,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
         [FromBody] ReviseEnrollmentRequestBody body,
         CancellationToken cancellationToken)
     {
+        if (!await IsCurrentStudentRoleAsync(cancellationToken)) return Forbid();
         var request = await _context.EnrollmentRequests
             .Include(x => x.Student)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
@@ -182,6 +184,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
     [HttpGet("mine")]
     public async Task<IActionResult> GetMine(CancellationToken cancellationToken)
     {
+        if (!await IsCurrentStudentRoleAsync(cancellationToken)) return Forbid();
         var requests = await _context.EnrollmentRequests
             .AsNoTracking()
             .Where(x => x.Student.UserId == _currentUser.UserId)
@@ -462,6 +465,14 @@ public sealed class EnrollmentRequestsController : ControllerBase
         try { return TimeZoneInfo.ConvertTimeFromUtc(normalized, TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran")); }
         catch (TimeZoneNotFoundException) { return DateTime.SpecifyKind(normalized.AddHours(3.5), DateTimeKind.Unspecified); }
         catch (InvalidTimeZoneException) { return DateTime.SpecifyKind(normalized.AddHours(3.5), DateTimeKind.Unspecified); }
+    }
+
+    private async Task<bool> IsCurrentStudentRoleAsync(CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch || !Guid.TryParse(User.FindFirst("user_branch_role_id")?.Value, out var roleId)) return false;
+        return await _context.UserBranchRoles.AnyAsync(x => x.Id == roleId && x.UserBranch.UserId == _currentUser.UserId &&
+            x.UserBranch.BranchId == _currentBranch.BranchId && x.UserBranch.IsActive && x.UserBranch.Branch.IsActive &&
+            x.IsActive && x.Role.IsActive && x.Role.Name == "Student", cancellationToken);
     }
 
     private async Task<bool> IsEducationManagerAsync(CancellationToken cancellationToken)
