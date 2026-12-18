@@ -112,7 +112,7 @@ public sealed class AuthenticationController : ControllerBase
             string.IsNullOrWhiteSpace(request.LastName) ||
             request.LastName.Trim().Length > 100 ||
             request.BirthDate is null ||
-            request.BirthDate.Value > DateOnly.FromDateTime(DateTime.UtcNow) ||
+            request.BirthDate.Value > GetTehranDate() ||
             !Enum.IsDefined(request.Gender) ||
             (!string.IsNullOrWhiteSpace(request.Password) &&
              (request.Password.Length < 10 || request.Password.Length > 128)) ||
@@ -130,7 +130,7 @@ public sealed class AuthenticationController : ControllerBase
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
                 new { message = "ملیت پیش‌فرض سامانه در دسترس نیست؛ لطفاً با آموزشگاه تماس بگیرید." });
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = GetTehranDate();
         var birthDate = request.BirthDate.Value;
         var age = today.Year - birthDate.Year;
         if (birthDate > today.AddYears(-age)) age--;
@@ -360,14 +360,14 @@ public sealed class AuthenticationController : ControllerBase
         if (string.IsNullOrWhiteSpace(request.FirstName) || request.FirstName.Trim().Length > 100 ||
             string.IsNullOrWhiteSpace(request.LastName) || request.LastName.Trim().Length > 100 ||
             !Enum.IsDefined(request.Gender) || request.BirthDate is null ||
-            request.BirthDate.Value > DateOnly.FromDateTime(DateTime.UtcNow) ||
+            request.BirthDate.Value > GetTehranDate() ||
             (request.Address?.Length > 500))
             return BadRequest(new { message = "نام، نام خانوادگی، جنسیت و تاریخ تولد را به‌درستی وارد کنید." });
 
         var user = await _context.Users.FirstOrDefaultAsync(x => x.Id == _currentUser.UserId, cancellationToken);
         if (user is null) return NotFound();
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = GetTehranDate();
         var age = today.Year - request.BirthDate.Value.Year;
         if (request.BirthDate.Value > today.AddYears(-age)) age--;
         if (age < 18 && !user.GuardianMobileVerifiedAt.HasValue)
@@ -529,6 +529,18 @@ public sealed class AuthenticationController : ControllerBase
 
     private static bool IsValidMobile(string mobile)
         => Regex.IsMatch(mobile, @"^09\d{9}$");
+    private static DateOnly GetTehranDate()
+    {
+        try
+        {
+            var zone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran");
+            return DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zone));
+        }
+        catch (TimeZoneNotFoundException) { return DateOnly.FromDateTime(DateTime.UtcNow.AddHours(3.5)); }
+        catch (InvalidTimeZoneException) { return DateOnly.FromDateTime(DateTime.UtcNow.AddHours(3.5)); }
+    }
+
+
 }
 
 public sealed record RegisterMobileRequest(string Mobile);
