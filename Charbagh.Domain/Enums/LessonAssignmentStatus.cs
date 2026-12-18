@@ -6,5 +6,15 @@
 
     Completed = 3,
 
-    Cancelled = 4
+    Cancelled = 4,
+
+    PendingTeacherApproval = 5,
+
+    AwaitingPricing = 6,
+
+    AwaitingInitialPayment = 7,
+
+    AwaitingFirstSession = 8,
+
+    Expired = 9
 }
