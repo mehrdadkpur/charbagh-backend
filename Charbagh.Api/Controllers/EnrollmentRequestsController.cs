@@ -435,7 +435,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
             }
             else if (!parentBranch.IsActive) parentBranch.Activate();
 
-            if (!await _context.UserBranches.AnyAsync(x => x.UserId == parentUser.Id && x.IsActive && x.IsDefault, cancellationToken))
+            if (!parentBranch.IsDefault && !await _context.UserBranches.AnyAsync(x => x.UserId == parentUser.Id && x.IsActive && x.IsDefault, cancellationToken))
                 parentBranch.SetAsDefault();
 
             var parentRole = await _context.Roles.FirstOrDefaultAsync(x => x.Name == "Parent" && x.IsActive, cancellationToken)
