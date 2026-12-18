@@ -28,6 +28,7 @@ public sealed class TeacherAvailabilityController : ControllerBase
     public async Task<IActionResult> GetClassrooms(CancellationToken cancellationToken)
     {
         if (!_currentBranch.HasBranch) return Forbid();
+        if (!await GetCurrentTeacherIdAsync(cancellationToken).HasValue && !await IsEducationManagerAsync(cancellationToken)) return Forbid();
         var classrooms = await _context.Classrooms.AsNoTracking()
             .Where(x => x.BranchId == _currentBranch.BranchId && x.IsActive && x.Capacity >= 1)
             .OrderBy(x => x.Name)
@@ -113,6 +114,14 @@ public sealed class TeacherAvailabilityController : ControllerBase
         if (slot is null) return NotFound();
         try { slot.Deactivate(); await _context.SaveChangesAsync(cancellationToken); return NoContent(); }
         catch (InvalidOperationException exception) { return Conflict(new { message = exception.Message }); }
+    }
+
+    private async Task<bool> IsEducationManagerAsync(CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch || !Guid.TryParse(User.FindFirst("user_branch_role_id")?.Value, out var roleId)) return false;
+        return await _context.UserBranchRoles.AnyAsync(x => x.Id == roleId &&
+            x.UserBranch.UserId == _currentUser.UserId && x.UserBranch.BranchId == _currentBranch.BranchId &&
+            x.UserBranch.IsActive && x.UserBranch.Branch.IsActive && x.IsActive && x.Role.IsActive && x.Role.Name == "EducationManager", cancellationToken);
     }
 
     private static DateTime ToTehranLocal(DateTime utc)
