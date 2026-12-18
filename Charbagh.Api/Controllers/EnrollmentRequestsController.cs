@@ -437,8 +437,12 @@ public sealed class EnrollmentRequestsController : ControllerBase
 
             var parentRole = await _context.Roles.FirstOrDefaultAsync(x => x.Name == "Parent" && x.IsActive, cancellationToken)
                 ?? throw new InvalidOperationException("نقش والد در سامانه تعریف نشده است.");
-            if (!await _context.UserBranchRoles.AnyAsync(x => x.UserBranchId == parentBranch.Id && x.RoleId == parentRole.Id && x.IsActive, cancellationToken))
+            var parentBranchRole = await _context.UserBranchRoles.FirstOrDefaultAsync(x =>
+                x.UserBranchId == parentBranch.Id && x.RoleId == parentRole.Id, cancellationToken);
+            if (parentBranchRole is null)
                 _context.UserBranchRoles.Add(UserBranchRole.Create(parentBranch.Id, parentRole.Id, _currentUser.UserId));
+            else if (!parentBranchRole.IsActive)
+                parentBranchRole.Activate();
         }
 
         var relation = await _context.StudentParents.FirstOrDefaultAsync(x => x.StudentId == student.Id && x.ParentId == parentProfile.Id, cancellationToken);
