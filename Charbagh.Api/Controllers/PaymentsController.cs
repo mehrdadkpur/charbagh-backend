@@ -116,6 +116,16 @@ public sealed class PaymentsController : ControllerBase
         if (invoice is null) return NotFound(new { message = "فاکتور متعلق به حساب شما نیست یا پیدا نشد." });
         if (invoice.Status is InvoiceStatus.Draft or InvoiceStatus.Cancelled or InvoiceStatus.Paid)
             return Conflict(new { message = "این فاکتور در حال حاضر قابل پرداخت نیست." });
+        const string initialMarker = "CB-INITIAL-ASSIGNMENT:";
+        if (invoice.Description is string description)
+        {
+            var markerIndex = description.IndexOf(initialMarker, StringComparison.Ordinal);
+            if (markerIndex >= 0 && Guid.TryParse(description[(markerIndex + initialMarker.Length)..].Trim(), out var assignmentId))
+            {
+                var expired = await _context.LessonAssignments.AnyAsync(x => x.Id == assignmentId && x.Status == LessonAssignmentStatus.Expired, cancellationToken);
+                if (expired) return Conflict(new { message = "مهلت این تخصیص پایان یافته و فاکتور جلسه اول دیگر قابل پرداخت نیست." });
+            }
+        }
         if (request.Amount > invoice.RemainingAmount)
             return BadRequest(new { message = "مبلغ پرداخت از مانده فاکتور بیشتر است." });
         if (!await _context.PaymentMethods.AnyAsync(x => x.Id == request.PaymentMethodId && x.IsActive, cancellationToken))
