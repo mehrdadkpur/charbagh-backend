@@ -290,7 +290,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
             x.IsActive && x.StartAtUtc < end && x.EndAtUtc > start, cancellationToken);
         var localStart = ToTehranLocal(start);
         var localEnd = ToTehranLocal(end);
-        var sessionConflict = await _context.LessonSessions.AnyAsync(x => x.ClassroomId == classroom.Id &&
+        var sessionConflict = await _context.LessonSessions.AnyAsync(x => (x.ClassroomId == classroom.Id || x.LessonAssignment.StudentId == request.StudentId) &&
             x.Status == LessonSessionStatus.Scheduled && x.SessionDate >= localStart.Date &&
             x.SessionDate < localStart.Date.AddDays(1) && x.StartTime.HasValue && x.EndTime.HasValue &&
             x.StartTime.Value < localEnd.TimeOfDay && x.EndTime.Value > localStart.TimeOfDay, cancellationToken);
