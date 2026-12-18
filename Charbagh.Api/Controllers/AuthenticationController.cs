@@ -491,6 +491,16 @@ public sealed class AuthenticationController : ControllerBase
             selected.SecurityStamp,
             selected.Id);
 
+        if (!string.IsNullOrWhiteSpace(request.RefreshToken))
+        {
+            var refreshSession = await _context.RefreshTokens.FirstOrDefaultAsync(x =>
+                x.UserId == userId && x.Token == request.RefreshToken && x.IsActive, cancellationToken);
+            if (refreshSession is null)
+                return Unauthorized(new { message = "نشست ورود معتبر نیست؛ دوباره وارد شوید." });
+            refreshSession.SetContext(selected.BranchId, selected.Id);
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+
         return Ok(new
         {
             accessToken,
@@ -568,4 +578,4 @@ public sealed record VerifyRegistrationRequest(
     StudentParentRelationship? GuardianRelationship,
     string? GuardianCode);
 
-public sealed record SetActiveContextRequest(Guid BranchId, Guid UserBranchRoleId);
+public sealed record SetActiveContextRequest(Guid BranchId, Guid UserBranchRoleId, string? RefreshToken = null);
