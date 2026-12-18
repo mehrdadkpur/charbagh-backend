@@ -6,5 +6,6 @@ public enum EnrollmentRequestStatus
     Reviewing = 2,
     Approved = 3,
     Rejected = 4,
-    NeedsRevision = 5
+    NeedsRevision = 5,
+    ConvertedToAssignment = 6
 }
