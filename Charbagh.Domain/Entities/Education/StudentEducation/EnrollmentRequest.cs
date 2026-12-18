@@ -65,6 +65,21 @@ public sealed class EnrollmentRequest : BaseEntity
         MarkAsUpdated();
     }
 
+    public void ReviseApplicantDetails(string? experienceLevel, string? preferredSchedule, string? notes)
+    {
+        if (Status != EnrollmentRequestStatus.NeedsRevision)
+            throw new InvalidOperationException("Only requests marked as needing revision can be updated by the applicant.");
+
+        ExperienceLevel = Normalize(experienceLevel, 40);
+        PreferredSchedule = Normalize(preferredSchedule, 300);
+        Notes = Normalize(notes, 1000);
+        Status = EnrollmentRequestStatus.Pending;
+        ReviewNotes = null;
+        ReviewedAt = null;
+        ReviewedByUserId = null;
+        MarkAsUpdated();
+    }
+
     public void LinkLessonAssignment(Guid lessonAssignmentId)
     {
         if (lessonAssignmentId == Guid.Empty)
