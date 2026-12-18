@@ -158,6 +158,18 @@ public sealed class LessonAssignmentsController : ControllerBase
             x.Id == request.SlotId && x.TeacherId == assignment.TeacherId && x.BranchId == _currentBranch.BranchId &&
             x.IsActive && !x.IsBooked && x.StartAtUtc > DateTime.UtcNow, cancellationToken);
         if (slot is null) return Conflict(new { message = "این زمان دیگر در دسترس نیست؛ لطفاً زمان دیگری انتخاب کنید." });
+        var localSlotStart = ToTehranLocal(slot.StartAtUtc);
+        var localSlotEnd = ToTehranLocal(slot.EndAtUtc);
+        var scheduleConflict = await _context.LessonSessions.AnyAsync(x =>
+            (x.LessonAssignment.TeacherId == assignment.TeacherId || x.ClassroomId == slot.ClassroomId) &&
+            x.Status == LessonSessionStatus.Scheduled && x.SessionDate >= localSlotStart.Date &&
+            x.SessionDate < localSlotStart.Date.AddDays(1) && x.StartTime.HasValue && x.EndTime.HasValue &&
+            x.StartTime.Value < localSlotEnd.TimeOfDay && x.EndTime.Value > localSlotStart.TimeOfDay, cancellationToken);
+        var visitConflict = await _context.EnrollmentRequests.AnyAsync(x => x.VisitClassroomId == slot.ClassroomId &&
+            x.Status == EnrollmentRequestStatus.Approved && x.VisitStartAtUtc < slot.EndAtUtc &&
+            x.VisitEndAtUtc > slot.StartAtUtc, cancellationToken);
+        if (scheduleConflict || visitConflict)
+            return Conflict(new { message = "این بازه به دلیل تداخل برنامه مدرس یا اتاق دیگر قابل رزرو نیست." });
 
         var reserved = await _context.TeacherAvailabilitySlots
             .Where(x => x.Id == slot.Id && x.IsActive && !x.IsBooked)
