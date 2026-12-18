@@ -252,6 +252,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
                 GuardianMobile = x.Student.User.GuardianMobile,
                 GuardianGender = x.Student.User.GuardianGender,
                 GuardianRelationship = x.Student.User.GuardianRelationship,
+                GuardianMobileVerifiedAt = x.Student.User.GuardianMobileVerifiedAt,
                 StudentBirthDate = x.Student.User.BirthDate,
                 StudentNationalIdentificationNumber = x.Student.User.NationalIdentificationNumber
             })
