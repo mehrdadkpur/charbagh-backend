@@ -78,7 +78,7 @@ public sealed class LessonAssignment : BaseEntity
 
         Notes = notes?.Trim();
 
-        Status = LessonAssignmentStatus.Active;
+        Status = LessonAssignmentStatus.PendingTeacherApproval;
     }
 
 
@@ -187,6 +187,57 @@ public sealed class LessonAssignment : BaseEntity
         {
             throw new ArgumentException("Package session count is only valid for package payment plans.", nameof(packageSessionCount));
         }
+    }
+
+    public void MarkTeacherApproved()
+    {
+        if (Status != LessonAssignmentStatus.PendingTeacherApproval)
+            throw new InvalidOperationException("Only assignments awaiting teacher approval can be accepted.");
+        Status = LessonAssignmentStatus.AwaitingPricing;
+        MarkAsUpdated();
+    }
+
+    public void ConfigureInitialPricing(decimal sessionFee, PaymentPlanType paymentPlan, int? packageSessionCount)
+    {
+        if (Status != LessonAssignmentStatus.AwaitingPricing)
+            throw new InvalidOperationException("Pricing can only be configured after teacher approval.");
+        if (sessionFee <= 0)
+            throw new ArgumentOutOfRangeException(nameof(sessionFee), "Session fee must be greater than zero.");
+        if (!Enum.IsDefined(typeof(PaymentPlanType), paymentPlan))
+            throw new ArgumentOutOfRangeException(nameof(paymentPlan));
+        ValidatePackageSessionCount(paymentPlan, packageSessionCount);
+        SessionFee = sessionFee;
+        PaymentPlan = paymentPlan;
+        PackageSessionCount = packageSessionCount;
+        Status = LessonAssignmentStatus.AwaitingInitialPayment;
+        MarkAsUpdated();
+    }
+
+    public void MarkInitialPaymentConfirmed()
+    {
+        if (Status != LessonAssignmentStatus.AwaitingInitialPayment)
+            throw new InvalidOperationException("The assignment is not awaiting its initial payment.");
+        Status = LessonAssignmentStatus.AwaitingFirstSession;
+        MarkAsUpdated();
+    }
+
+    public void ActivateAfterFirstSession()
+    {
+        if (Status != LessonAssignmentStatus.AwaitingFirstSession)
+            throw new InvalidOperationException("Only an assignment with a paid first session can be activated.");
+        Status = LessonAssignmentStatus.Active;
+        MarkAsUpdated();
+    }
+
+    public void Expire(DateOnly endDate)
+    {
+        if (Status is not (LessonAssignmentStatus.PendingTeacherApproval or LessonAssignmentStatus.AwaitingPricing or LessonAssignmentStatus.AwaitingInitialPayment))
+            throw new InvalidOperationException("Only an unstarted assignment can expire.");
+        if (endDate < StartDate)
+            throw new ArgumentException("End date cannot be earlier than start date.", nameof(endDate));
+        EndDate = endDate;
+        Status = LessonAssignmentStatus.Expired;
+        MarkAsUpdated();
     }
 
     public void Suspend()
