@@ -28,7 +28,7 @@ public sealed class TeacherAvailabilityController : ControllerBase
     public async Task<IActionResult> GetClassrooms(CancellationToken cancellationToken)
     {
         if (!_currentBranch.HasBranch) return Forbid();
-        if (!await GetCurrentTeacherIdAsync(cancellationToken).HasValue && !await IsEducationManagerAsync(cancellationToken)) return Forbid();
+        if (!(await GetCurrentTeacherIdAsync(cancellationToken)).HasValue && !await IsEducationManagerAsync(cancellationToken)) return Forbid();
         var classrooms = await _context.Classrooms.AsNoTracking()
             .Where(x => x.BranchId == _currentBranch.BranchId && x.IsActive && x.Capacity >= 1)
             .OrderBy(x => x.Name)
