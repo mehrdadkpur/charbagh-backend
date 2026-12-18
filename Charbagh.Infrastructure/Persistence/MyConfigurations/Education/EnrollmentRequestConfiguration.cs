@@ -22,7 +22,7 @@ public sealed class EnrollmentRequestConfiguration : IEntityTypeConfiguration<En
 
         builder.HasIndex(x => new { x.StudentId, x.InstrumentId })
             .IsUnique()
-            .HasFilter("[Status] IN (1, 2, 3)");
+            .HasFilter("[Status] IN (1, 2, 3, 5)");
 
         builder.HasOne(x => x.Student).WithMany()
             .HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
