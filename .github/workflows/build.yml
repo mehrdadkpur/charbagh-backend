@@ -26,3 +26,9 @@ jobs:
 
       - name: Build
         run: dotnet build Charbagh.Api/Charbagh.Api.csproj --configuration Release --no-restore
+
+      - name: Verify EF Core model snapshot
+        run: |
+          dotnet tool install --global dotnet-ef --version 9.0.9
+          echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+          dotnet ef migrations has-pending-model-changes --project Charbagh.Infrastructure/Charbagh.Infrastructure.csproj --startup-project Charbagh.Api/Charbagh.Api.csproj --context CharbaghDbContext
