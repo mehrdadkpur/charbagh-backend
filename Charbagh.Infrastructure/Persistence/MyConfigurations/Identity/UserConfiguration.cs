@@ -18,6 +18,10 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.HasIndex(x => x.Mobile)
             .IsUnique();
            
+        builder.Property(x => x.GuardianFirstName).HasMaxLength(100);
+        builder.Property(x => x.GuardianLastName).HasMaxLength(100);
+        builder.Property(x => x.GuardianMobile).HasMaxLength(20);
+
         builder.Property(x => x.SecurityStamp)
             .IsRequired()
             .HasMaxLength(100);
