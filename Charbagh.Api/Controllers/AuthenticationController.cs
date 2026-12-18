@@ -366,6 +366,8 @@ public sealed class AuthenticationController : ControllerBase
 
         var user = await _context.Users.FirstOrDefaultAsync(x => x.Id == _currentUser.UserId, cancellationToken);
         if (user is null) return NotFound();
+        if (request.BirthDate != user.BirthDate)
+            return Conflict(new { message = "تاریخ تولد پس از ثبت اولیه فقط در فرایند احراز هویت حضوری توسط آموزشگاه قابل اصلاح است." });
 
         var today = GetTehranDate();
         var age = today.Year - request.BirthDate.Value.Year;
