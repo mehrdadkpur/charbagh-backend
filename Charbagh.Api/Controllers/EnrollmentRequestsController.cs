@@ -287,7 +287,13 @@ public sealed class EnrollmentRequestsController : ControllerBase
             x.Status == EnrollmentRequestStatus.Approved && !x.IntakeCompletedAt.HasValue, cancellationToken);
         var availabilityConflict = await _context.TeacherAvailabilitySlots.AnyAsync(x => x.ClassroomId == classroom.Id &&
             x.IsActive && x.StartAtUtc < end && x.EndAtUtc > start, cancellationToken);
-        if (visitConflict || availabilityConflict)
+        var localStart = ToTehranLocal(start);
+        var localEnd = ToTehranLocal(end);
+        var sessionConflict = await _context.LessonSessions.AnyAsync(x => x.ClassroomId == classroom.Id &&
+            x.Status == LessonSessionStatus.Scheduled && x.SessionDate >= localStart.Date &&
+            x.SessionDate < localStart.Date.AddDays(1) && x.StartTime.HasValue && x.EndTime.HasValue &&
+            x.StartTime.Value < localEnd.TimeOfDay && x.EndTime.Value > localStart.TimeOfDay, cancellationToken);
+        if (visitConflict || availabilityConflict || sessionConflict)
             return Conflict(new { message = "این اتاق در زمان انتخاب‌شده ظرفیت آزاد ندارد." });
 
         try
@@ -396,6 +402,8 @@ public sealed class EnrollmentRequestsController : ControllerBase
                 parentUser.NationalIdentificationNumber != guardianNationalId)
                 throw new InvalidOperationException("کد شناسایی واردشده با حساب موجود والد مطابقت ندارد.");
             var parentNationalityId = body.GuardianNationalityId ?? parentUser.NationalityId;
+            if (!await _context.Nationalities.AnyAsync(x => x.Id == parentNationalityId && x.Status == NationalityStatus.Active, cancellationToken))
+                throw new ArgumentException("ملیت والد معتبر نیست.");
             parentUser.Update(parentUser.FirstName, parentUser.LastName, parentUser.Mobile, parentUser.Email,
                 parentNationalityId, guardianNationalId, studentUser.GuardianGender!.Value,
                 body.GuardianAddress?.Trim() ?? body.StudentAddress.Trim(), parentUser.BirthDate, parentUser.Bio, parentUser.ProfileImageUrl);
@@ -404,6 +412,8 @@ public sealed class EnrollmentRequestsController : ControllerBase
 
             var parentProfile = await _context.Parents.FirstOrDefaultAsync(x => x.UserId == parentUser.Id, cancellationToken);
             if (parentProfile is null) { parentProfile = Parent.Create(parentUser.Id); parentProfile.Activate(); _context.Parents.Add(parentProfile); }
+            else if (parentProfile.Status is ParentStatus.Blocked or ParentStatus.Suspended)
+                throw new InvalidOperationException("پرونده والد مسدود یا معلق است.");
             else if (parentProfile.Status == ParentStatus.Pending) parentProfile.Activate();
 
             var parentBranch = await _context.UserBranches.FirstOrDefaultAsync(x => x.UserId == parentUser.Id && x.BranchId == _currentBranch.BranchId, cancellationToken);
@@ -426,6 +436,14 @@ public sealed class EnrollmentRequestsController : ControllerBase
             _context.StudentParents.Add(StudentParent.Create(student.Id, parentUser.Id, studentUser.GuardianRelationship!.Value));
         else
             relation.UpdateRelationship(studentUser.GuardianRelationship!.Value);
+    }
+
+    private static DateTime ToTehranLocal(DateTime utc)
+    {
+        var normalized = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+        try { return TimeZoneInfo.ConvertTimeFromUtc(normalized, TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran")); }
+        catch (TimeZoneNotFoundException) { return DateTime.SpecifyKind(normalized.AddHours(3.5), DateTimeKind.Unspecified); }
+        catch (InvalidTimeZoneException) { return DateTime.SpecifyKind(normalized.AddHours(3.5), DateTimeKind.Unspecified); }
     }
 
     private async Task<bool> IsEducationManagerAsync(CancellationToken cancellationToken)
