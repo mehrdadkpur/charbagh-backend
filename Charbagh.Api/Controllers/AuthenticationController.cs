@@ -134,7 +134,8 @@ public sealed class AuthenticationController : ControllerBase
             (string.IsNullOrWhiteSpace(request.GuardianFirstName) || request.GuardianFirstName.Trim().Length > 100 ||
              string.IsNullOrWhiteSpace(request.GuardianLastName) || request.GuardianLastName.Trim().Length > 100 ||
              !IsValidMobile(guardianMobile) || guardianMobile == mobile ||
-             !Enum.IsDefined(request.GuardianGender) || !Enum.IsDefined(request.GuardianRelationship) ||
+             !request.GuardianGender.HasValue || !Enum.IsDefined(request.GuardianGender.Value) ||
+             !request.GuardianRelationship.HasValue || !Enum.IsDefined(request.GuardianRelationship.Value) ||
              string.IsNullOrWhiteSpace(request.GuardianCode) || !Regex.IsMatch(request.GuardianCode, @"^\\d{6}$")))
             return BadRequest(new { message = "برای افراد زیر ۱۸ سال، اطلاعات والد و کد تأیید شماره موبایل والد الزامی است." });
 
@@ -187,7 +188,7 @@ public sealed class AuthenticationController : ControllerBase
 
             if (isMinor)
                 user.SetGuardianConsent(request.GuardianFirstName!, request.GuardianLastName!, guardianMobile,
-                    request.GuardianGender, request.GuardianRelationship);
+                    request.GuardianGender!.Value, request.GuardianRelationship!.Value);
 
             var temporaryPassword = string.IsNullOrWhiteSpace(request.Password)
                 ? Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
@@ -418,8 +419,8 @@ public sealed record VerifyRegistrationRequest(
     string? GuardianFirstName,
     string? GuardianLastName,
     string? GuardianMobile,
-    Gender GuardianGender,
-    StudentParentRelationship GuardianRelationship,
+    Gender? GuardianGender,
+    StudentParentRelationship? GuardianRelationship,
     string? GuardianCode);
 
 public sealed record SetActiveContextRequest(Guid BranchId, Guid UserBranchRoleId);
