@@ -58,6 +58,8 @@ public sealed class LessonAssignmentsController : ControllerBase
 
         if (enrollmentRequest.Status != Charbagh.Domain.Enums.EnrollmentRequestStatus.Approved)
             return Conflict(new { message = "فقط درخواست‌های تأییدشده قابل تبدیل به تخصیص آموزشی هستند." });
+        if (!enrollmentRequest.IntakeCompletedAt.HasValue)
+            return Conflict(new { message = "ابتدا باید پرونده هویتی و مراجعه حضوری هنرجو تکمیل شود." });
 
         if (enrollmentRequest.LessonAssignmentId.HasValue)
             return Conflict(new { message = "برای این درخواست قبلاً تخصیص آموزشی ایجاد شده است." });
@@ -88,6 +90,11 @@ public sealed class LessonAssignmentsController : ControllerBase
                 branch.IsActive && branch.Branch.IsActive), cancellationToken);
         if (!teacherTeachesInstrument)
             return BadRequest(new { message = "مدرس انتخاب‌شده برای ساز این درخواست در شعبه فعال نیست." });
+
+        var bookMatchesInstrument = await _context.Books.AnyAsync(x => x.Id == command.BookId &&
+            x.InstrumentId == enrollmentRequest.InstrumentId && x.IsActive, cancellationToken);
+        if (!bookMatchesInstrument)
+            return BadRequest(new { message = "کتاب انتخاب‌شده فعال نیست یا به ساز این درخواست تعلق ندارد." });
 
         try
         {
