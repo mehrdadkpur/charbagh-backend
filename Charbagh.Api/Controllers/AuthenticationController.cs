@@ -142,7 +142,7 @@ public sealed class AuthenticationController : ControllerBase
              !IsValidMobile(guardianMobile) || guardianMobile == mobile ||
              !request.GuardianGender.HasValue || !Enum.IsDefined(request.GuardianGender.Value) ||
              !request.GuardianRelationship.HasValue || !Enum.IsDefined(request.GuardianRelationship.Value) ||
-             string.IsNullOrWhiteSpace(request.GuardianCode) || !Regex.IsMatch(request.GuardianCode, @"^\\d{6}$")))
+             string.IsNullOrWhiteSpace(request.GuardianCode) || !Regex.IsMatch(request.GuardianCode, @"^\d{6}$")))
             return BadRequest(new { message = "برای افراد زیر ۱۸ سال، اطلاعات والد و کد تأیید شماره موبایل والد الزامی است." });
 
         var branch = await _context.Branches
@@ -273,7 +273,7 @@ public sealed class AuthenticationController : ControllerBase
         CancellationToken cancellationToken)
     {
         var mobile = NormalizeMobile(request.Mobile);
-        if (!IsValidMobile(mobile) || string.IsNullOrWhiteSpace(request.Code) || !Regex.IsMatch(request.Code, @"^\\d{6}$"))
+        if (!IsValidMobile(mobile) || string.IsNullOrWhiteSpace(request.Code) || !Regex.IsMatch(request.Code, @"^\d{6}$"))
             return BadRequest(new { message = "شماره موبایل یا کد ورود معتبر نیست." });
 
         var codeValid = await _otpService.VerifyAsync(mobile, request.Code, cancellationToken, "login");
