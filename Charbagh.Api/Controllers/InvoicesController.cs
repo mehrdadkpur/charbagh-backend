@@ -50,11 +50,13 @@ public sealed class InvoicesController : ControllerBase
 
         var invoices = await _context.Invoices
             .AsNoTracking()
-            .Where(x => x.Student.UserId == _currentUser.UserId)
+            .Where(x => x.Student.UserId == _currentUser.UserId ||
+                x.Student.StudentParents.Any(link => link.Parent.UserId == _currentUser.UserId && link.Parent.Status == ParentStatus.Active))
             .OrderByDescending(x => x.InvoiceDate)
             .Select(x => new
             {
                 x.Id,
+                StudentName = x.Student.User.FirstName + " " + x.Student.User.LastName,
                 x.InvoiceDate,
                 x.Subtotal,
                 x.DiscountAmount,
