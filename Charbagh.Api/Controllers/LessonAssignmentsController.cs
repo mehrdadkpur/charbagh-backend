@@ -239,7 +239,6 @@ public sealed class LessonAssignmentsController : ControllerBase
     }
 
     [Authorize]
-    [HasPermission("LessonAssignments", PermissionAction.Update)]
     [HttpPost("{id:guid}/initial-pricing")]
     public async Task<IActionResult> SetInitialPricing(
         Guid id,
