@@ -1,4 +1,5 @@
 ﻿using Charbagh.Domain.Common;
+using Charbagh.Domain.Entities.Branches;
 
 namespace Charbagh.Domain.Entities.Education.StudentEducation
 {
