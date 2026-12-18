@@ -13,6 +13,11 @@ public sealed class LesssonSessionConfiguration
 
         builder.HasKey(x => x.Id);
 
+        builder.HasOne(x => x.Classroom)
+            .WithMany()
+            .HasForeignKey(x => x.ClassroomId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne(x => x.LessonAssignment)
             .WithMany(x => x.LessonSessions)
             .HasForeignKey(x => x.LessonAssignmentId)
@@ -40,7 +45,8 @@ public sealed class LesssonSessionConfiguration
             .OnDelete(DeleteBehavior.Restrict);
 
         // Index
-        builder.HasIndex(x => x.LessonAssignmentId); 
+        builder.HasIndex(x => x.LessonAssignmentId);
+        builder.HasIndex(x => x.ClassroomId); 
         builder.HasIndex(x => x.SessionDate);
     }
 }
