@@ -74,7 +74,9 @@ public sealed class TeacherAvailabilityController : ControllerBase
         var overlaps = await _context.TeacherAvailabilitySlots.AnyAsync(x => x.IsActive &&
             ((x.TeacherId == teacherId.Value) || (x.ClassroomId == classroom.Id)) &&
             x.StartAtUtc < end && x.EndAtUtc > start, cancellationToken);
-        if (overlaps) return Conflict(new { message = "این بازه با برنامه مدرس یا ظرفیت اتاق تداخل دارد." });
+        var visitOverlap = await _context.EnrollmentRequests.AnyAsync(x => x.VisitClassroomId == classroom.Id &&
+            x.Status == EnrollmentRequestStatus.Approved && x.VisitStartAtUtc < end && x.VisitEndAtUtc > start, cancellationToken);
+        if (overlaps || visitOverlap) return Conflict(new { message = "این بازه با برنامه مدرس، وقت مراجعه یا ظرفیت اتاق تداخل دارد." });
 
         var localStart = ToTehranLocal(start);
         var localEnd = ToTehranLocal(end);
