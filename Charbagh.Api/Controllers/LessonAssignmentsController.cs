@@ -159,7 +159,7 @@ public sealed class LessonAssignmentsController : ControllerBase
         var initialInvoicePaid = await _context.Invoices.AnyAsync(x => x.StudentId == assignment.StudentId &&
             x.Description != null && x.Description.Contains(marker) && x.Status == InvoiceStatus.Paid, cancellationToken);
         if (!initialInvoicePaid) return Conflict(new { message = "تا تأیید پرداخت فاکتور جلسه اول، امکان رزرو وجود ندارد." });
-        if (await _context.LessonSessions.AnyAsync(x => x.LessonAssignmentId == assignment.Id && x.Status != LessonSessionStatus.Cancelled, cancellationToken))
+        if (await _context.LessonSessions.AnyAsync(x => x.LessonAssignmentId == assignment.Id && x.Status != LessonSessionStatus.Cancelled && x.Status != LessonSessionStatus.TeacherAbsent, cancellationToken))
             return Conflict(new { message = "برای این تخصیص قبلاً جلسه‌ای رزرو شده است." });
 
         var slot = await _context.TeacherAvailabilitySlots.AsNoTracking().FirstOrDefaultAsync(x =>
