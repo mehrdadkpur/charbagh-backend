@@ -112,6 +112,39 @@ public sealed class LessonAssignmentsController : ControllerBase
     }
 
     [Authorize]
+    [HttpGet("teacher-pending")]
+    public async Task<IActionResult> GetTeacherPending(CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch) return Forbid();
+        var assignments = await _context.LessonAssignments.AsNoTracking()
+            .Where(x => x.Teacher.UserId == _currentUser.UserId &&
+                x.Status == LessonAssignmentStatus.PendingTeacherApproval &&
+                x.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive) &&
+                x.Teacher.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+            .OrderBy(x => x.CreatedAt)
+            .Select(x => new { x.Id, x.CreatedAt, StudentName = x.Student.User.FirstName + " " + x.Student.User.LastName,
+                InstrumentName = x.Instrument.Name, BookTitle = x.Book.Title, x.Student.StudentCode })
+            .ToListAsync(cancellationToken);
+        return Ok(assignments);
+    }
+
+    [Authorize]
+    [HttpGet("awaiting-pricing")]
+    public async Task<IActionResult> GetAwaitingPricing(CancellationToken cancellationToken)
+    {
+        if (!await IsEducationManagerAsync(cancellationToken)) return Forbid();
+        var assignments = await _context.LessonAssignments.AsNoTracking()
+            .Where(x => x.Status == LessonAssignmentStatus.AwaitingPricing &&
+                x.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+            .OrderBy(x => x.UpdatedAt)
+            .Select(x => new { x.Id, x.StudentId, StudentName = x.Student.User.FirstName + " " + x.Student.User.LastName,
+                x.TeacherId, TeacherName = x.Teacher.User.FirstName + " " + x.Teacher.User.LastName,
+                x.InstrumentId, InstrumentName = x.Instrument.Name, BookTitle = x.Book.Title, x.CreatedAt })
+            .ToListAsync(cancellationToken);
+        return Ok(assignments);
+    }
+
+    [Authorize]
     [HttpPatch("{id:guid}/teacher-approve")]
     public async Task<IActionResult> TeacherApprove(Guid id, CancellationToken cancellationToken)
     {
