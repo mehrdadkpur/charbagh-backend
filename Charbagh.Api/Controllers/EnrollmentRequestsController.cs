@@ -56,7 +56,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
         if (!applicant.BirthDate.HasValue)
             return Conflict(new { message = "ابتدا تاریخ تولد و اطلاعات پایه پروفایل خود را تکمیل کنید." });
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = GetTehranDate();
         var age = today.Year - applicant.BirthDate.Value.Year;
         if (applicant.BirthDate.Value > today.AddYears(-age)) age--;
         if (age < 18 && (!applicant.GuardianMobileVerifiedAt.HasValue ||
@@ -335,7 +335,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
         if (await _context.Users.AnyAsync(x => x.Id != studentUser.Id && x.NationalIdentificationNumber == studentNationalId, cancellationToken))
             return Conflict(new { message = "کد شناسایی هنرجو قبلاً ثبت شده است." });
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = GetTehranDate();
         var age = today.Year - studentUser.BirthDate!.Value.Year;
         if (studentUser.BirthDate.Value > today.AddYears(-age)) age--;
         var isMinor = age < 18;
@@ -520,6 +520,18 @@ public sealed class EnrollmentRequestsController : ControllerBase
 
         return Ok(new { request.Id, request.Status, request.ReviewNotes, request.ReviewedAt });
     }
+    private static DateOnly GetTehranDate()
+    {
+        try
+        {
+            var zone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran");
+            return DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, zone));
+        }
+        catch (TimeZoneNotFoundException) { return DateOnly.FromDateTime(DateTime.UtcNow.AddHours(3.5)); }
+        catch (InvalidTimeZoneException) { return DateOnly.FromDateTime(DateTime.UtcNow.AddHours(3.5)); }
+    }
+
+
 }
 
 public sealed record CreateEnrollmentRequestBody(
