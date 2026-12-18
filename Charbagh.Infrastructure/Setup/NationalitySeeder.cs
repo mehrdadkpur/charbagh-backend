@@ -18,6 +18,7 @@ public sealed class NationalitySeeder
     {
         var definitions = new[]
         {
+            (EnglishName: "Not specified", PersianName: "تعیین‌نشده", Code: "UNK"),
             (EnglishName: "Iran", PersianName: "ایران", Code: "IRN"),
             (EnglishName: "Afghanistan", PersianName: "افغانستان", Code: "AFG"),
             (EnglishName: "Azerbaijan", PersianName: "آذربایجان", Code: "AZE"),
