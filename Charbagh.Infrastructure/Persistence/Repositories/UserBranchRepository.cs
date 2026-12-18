@@ -50,7 +50,12 @@ namespace Charbagh.Infrastructure.Persistence.Repositories
 
         public async Task<IReadOnlyList<UserBranch>> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken)
         {
-            return await _context.UserBranches.AsNoTracking().Where(x => x.UserId == userId).ToListAsync(cancellationToken);
+            return await _context.UserBranches.AsNoTracking()
+                .Include(x => x.Branch)
+                .Include(x => x.UserBranchRoles.Where(role => role.IsActive && role.Role.IsActive))
+                    .ThenInclude(role => role.Role)
+                .Where(x => x.UserId == userId)
+                .ToListAsync(cancellationToken);
 
         }
 
