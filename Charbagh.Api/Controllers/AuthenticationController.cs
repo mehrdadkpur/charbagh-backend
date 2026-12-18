@@ -27,6 +27,8 @@ public sealed class AuthenticationController : ControllerBase
     private readonly IPasswordHasher _passwordHasher;
     private readonly IRegistrationOtpService _otpService;
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
+    private readonly IRefreshTokenGenerator _refreshTokenGenerator;
+    private readonly IConfiguration _configuration;
 
     public AuthenticationController(
         ISender sender,
@@ -34,7 +36,9 @@ public sealed class AuthenticationController : ControllerBase
         CharbaghDbContext context,
         IPasswordHasher passwordHasher,
         IRegistrationOtpService otpService,
-        IJwtTokenGenerator jwtTokenGenerator)
+        IJwtTokenGenerator jwtTokenGenerator,
+        IRefreshTokenGenerator refreshTokenGenerator,
+        IConfiguration configuration)
     {
         _sender = sender;
         _currentUser = currentUser;
@@ -42,6 +46,8 @@ public sealed class AuthenticationController : ControllerBase
         _passwordHasher = passwordHasher;
         _otpService = otpService;
         _jwtTokenGenerator = jwtTokenGenerator;
+        _refreshTokenGenerator = refreshTokenGenerator;
+        _configuration = configuration;
     }
 
     [AllowAnonymous]
@@ -231,6 +237,85 @@ public sealed class AuthenticationController : ControllerBase
         }
     }
 
+    [AllowAnonymous]
+    [EnableRateLimiting("RegistrationOtp")]
+    [HttpPost("request-login-otp")]
+    public async Task<IActionResult> RequestLoginOtp(
+        [FromBody] RegisterMobileRequest request,
+        CancellationToken cancellationToken)
+    {
+        var mobile = NormalizeMobile(request.Mobile);
+        if (!IsValidMobile(mobile))
+            return BadRequest(new { message = "شماره موبایل معتبر نیست." });
+
+        // Keep the response generic to avoid disclosing whether an account exists.
+        var userExists = await _context.Users.AnyAsync(x => x.Mobile == mobile &&
+            x.Status == UserStatus.Active && x.MobileConfirmed, cancellationToken);
+        if (!userExists)
+            return Accepted(new { message = "اگر حساب فعالی با این شماره وجود داشته باشد، کد ورود ارسال می‌شود.", expiresInSeconds = 300 });
+
+        var result = await _otpService.SendAsync(mobile, cancellationToken, "login");
+        if (result == OtpSendResult.CooldownActive)
+            return StatusCode(StatusCodes.Status429TooManyRequests,
+                new { code = "OTP_COOLDOWN", message = "برای ارسال مجدد کد ورود، لطفاً ۶۰ ثانیه صبر کنید.", retryAfterSeconds = 60 });
+        if (result == OtpSendResult.SmsUnavailable)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                new { message = "در حال حاضر امکان ارسال پیامک وجود ندارد." });
+
+        return Accepted(new { message = "کد ورود ارسال شد.", expiresInSeconds = 300, resendAfterSeconds = 60 });
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("RegistrationOtp")]
+    [HttpPost("verify-login-otp")]
+    public async Task<ActionResult<LoginResponse>> VerifyLoginOtp(
+        [FromBody] VerifyLoginOtpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var mobile = NormalizeMobile(request.Mobile);
+        if (!IsValidMobile(mobile) || string.IsNullOrWhiteSpace(request.Code) || !Regex.IsMatch(request.Code, @"^\\d{6}$"))
+            return BadRequest(new { message = "شماره موبایل یا کد ورود معتبر نیست." });
+
+        var codeValid = await _otpService.VerifyAsync(mobile, request.Code, cancellationToken, "login");
+        var user = await _context.Users.FirstOrDefaultAsync(x => x.Mobile == mobile &&
+            x.Status == UserStatus.Active && x.MobileConfirmed, cancellationToken);
+        if (!codeValid || user is null)
+            return Unauthorized(new { message = "کد ورود نادرست، منقضی یا حساب کاربری غیرفعال است." });
+
+        var branch = await _context.UserBranches
+            .Where(x => x.UserId == user.Id && x.IsActive && x.Branch.IsActive)
+            .OrderByDescending(x => x.IsDefault)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (branch is null)
+            return Unauthorized(new { message = "برای این حساب شعبه فعالی تعریف نشده است." });
+
+        var activeRole = await _context.UserBranchRoles
+            .Where(x => x.UserBranchId == branch.Id && x.IsActive && x.Role.IsActive)
+            .OrderBy(x => x.AssignedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (activeRole is null)
+            return Unauthorized(new { message = "برای این حساب نقش فعالی تعریف نشده است." });
+
+        var accessToken = _jwtTokenGenerator.GenerateToken(
+            user.Id, branch.BranchId, user.Mobile, user.FullName, user.SecurityStamp, activeRole.Id);
+        var refreshTokenValue = _refreshTokenGenerator.Generate();
+        var refreshDays = _configuration.GetValue<int?>("Jwt:RefreshTokenDays") ?? 30;
+        var refreshToken = RefreshToken.Create(
+            user.Id, refreshTokenValue, DateTime.UtcNow.AddDays(refreshDays),
+            HttpContext.Connection.RemoteIpAddress?.ToString(),
+            Request.Headers["User-Agent"].ToString(), loginHistoryId: null);
+        var history = LoginHistory.Create(user.Id, mobile, true,
+            ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(),
+            userAgent: Request.Headers["User-Agent"].ToString());
+        user.RecordLogin();
+        _context.RefreshTokens.Add(refreshToken);
+        _context.LoginHistories.Add(history);
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Ok(new LoginResponse(user.Id, branch.BranchId, activeRole.Id,
+            user.FirstName, user.LastName, user.Mobile, user.FullName, accessToken, refreshTokenValue));
+    }
+
     [HttpPost("login")]
     public async Task<ActionResult<LoginResponse>> Login(
         [FromBody] LoginCommand command,
@@ -403,6 +488,7 @@ public sealed class AuthenticationController : ControllerBase
 public sealed record RegisterMobileRequest(string Mobile);
 
 public sealed record RegisterGuardianOtpRequest(string Mobile);
+public sealed record VerifyLoginOtpRequest(string Mobile, string Code);
 
 public sealed record VerifyRegistrationRequest(
     string Mobile,
