@@ -57,8 +57,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
         var age = today.Year - applicant.BirthDate.Value.Year;
         if (applicant.BirthDate.Value > today.AddYears(-age)) age--;
         if (age < 18 && (!applicant.GuardianMobileVerifiedAt.HasValue ||
-            string.IsNullOrWhiteSpace(applicant.GuardianMobile) ||
-            applicant.GuardianMobileVerifiedAt.Value < applicant.CreatedAt))
+            string.IsNullOrWhiteSpace(applicant.GuardianMobile)))
             return Conflict(new { message = "برای ثبت درخواست، تأیید پیامکی والد یا سرپرست قانونی الزامی است." });
 
         var student = await _context.Students
