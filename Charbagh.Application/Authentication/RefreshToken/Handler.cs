@@ -68,21 +68,20 @@ public sealed class RefreshTokenHandler
             throw new UnauthorizedAccessException(
                 "User associated with refresh token is not active.");
 
-        var userBranch = await _userBranchRepository.GetDefaultByUserIdAsync(
-            user.Id, cancellationToken);
-
+        var userBranches = await _userBranchRepository.GetByUserIdAsync(user.Id, cancellationToken);
+        var userBranch = currentRefreshToken.BranchId.HasValue
+            ? userBranches.FirstOrDefault(x => x.BranchId == currentRefreshToken.BranchId.Value && x.IsActive && x.Branch.IsActive)
+            : userBranches.FirstOrDefault(x => x.IsDefault && x.IsActive && x.Branch.IsActive);
         if (userBranch is null)
-            throw new UnauthorizedAccessException(
-                "No active default branch is assigned to this user.");
+            throw new UnauthorizedAccessException("No active branch is assigned to this refresh session.");
 
-        var branchId = userBranch.BranchId;
-        var activeUserBranchRole = userBranch.UserBranchRoles
-            .Where(x => x.IsActive && x.Role.IsActive)
-            .OrderBy(x => x.AssignedAt)
-            .FirstOrDefault();
+        var activeUserBranchRole = currentRefreshToken.UserBranchRoleId.HasValue
+            ? userBranch.UserBranchRoles.FirstOrDefault(x => x.Id == currentRefreshToken.UserBranchRoleId.Value)
+            : null;
+        activeUserBranchRole ??= userBranch.UserBranchRoles.OrderBy(x => x.AssignedAt).FirstOrDefault();
         if (activeUserBranchRole is null)
-            throw new UnauthorizedAccessException(
-                "No active role is assigned to this user in the selected branch.");
+            throw new UnauthorizedAccessException("No active role is assigned to this refresh session.");
+        var branchId = userBranch.BranchId;
 
         var newAccessToken =
             _jwtTokenGenerator.GenerateToken(
@@ -108,7 +107,9 @@ public sealed class RefreshTokenHandler
                 currentRefreshToken.IpAddress,
                 currentRefreshToken.UserAgent,
                 currentRefreshToken.DeviceName,
-                currentRefreshToken.LoginHistoryId);
+                currentRefreshToken.LoginHistoryId,
+                branchId,
+                activeUserBranchRole.Id);
 
         currentRefreshToken.Replace(
             newRefreshTokenValue);
