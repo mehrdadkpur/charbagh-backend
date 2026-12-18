@@ -59,6 +59,16 @@ public sealed class TeacherAvailabilitySlot : BaseEntity
         MarkAsUpdated();
     }
 
+    public void Release(Guid assignmentId, Guid lessonSessionId)
+    {
+        if (!IsBooked || LessonAssignmentId != assignmentId || LessonSessionId != lessonSessionId)
+            throw new InvalidOperationException("This slot is not reserved by the specified first lesson.");
+        IsBooked = false;
+        LessonAssignmentId = null;
+        LessonSessionId = null;
+        MarkAsUpdated();
+    }
+
     public void Deactivate()
     {
         if (IsBooked)
