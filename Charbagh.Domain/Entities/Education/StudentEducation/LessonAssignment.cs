@@ -132,6 +132,9 @@ public sealed class LessonAssignment : BaseEntity
         string? notes,
         int? packageSessionCount = null)
     {
+        if (Status is not (LessonAssignmentStatus.Active or LessonAssignmentStatus.Suspended))
+            throw new InvalidOperationException("Assignment details cannot be edited during the acceptance, pricing, payment or first-session stages.");
+
         if (!Enum.IsDefined(typeof(PaymentPlanType), paymentPlan))
         {
             throw new ArgumentOutOfRangeException(nameof(paymentPlan), "Payment plan is invalid.");
