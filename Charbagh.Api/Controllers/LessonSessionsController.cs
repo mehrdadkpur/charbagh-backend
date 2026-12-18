@@ -139,7 +139,19 @@ public sealed class LessonSessionsController : ControllerBase
     [HttpPatch("{id:guid}/cancel")]
     public async Task<IActionResult> Cancel(Guid id, CancellationToken cancellationToken)
     {
+        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var session = await _context.LessonSessions.Include(x => x.LessonAssignment)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (session is null) return NotFound();
+        var isUnstartedFirstSession = session.LessonAssignment.Status == LessonAssignmentStatus.AwaitingFirstSession;
         var result = await _mediator.Send(new CancelLessonSessionCommand(id), cancellationToken);
+        if (isUnstartedFirstSession)
+        {
+            var slot = await _context.TeacherAvailabilitySlots.FirstOrDefaultAsync(x => x.LessonSessionId == id, cancellationToken);
+            if (slot is not null) slot.Release(session.LessonAssignmentId, session.Id);
+            await _context.SaveChangesAsync(cancellationToken);
+        }
+        await transaction.CommitAsync(cancellationToken);
         return Ok(result);
     }
 
