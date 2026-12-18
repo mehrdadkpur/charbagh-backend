@@ -15,8 +15,8 @@ public enum OtpSendResult
 
 public interface IRegistrationOtpService
 {
-    Task<OtpSendResult> SendAsync(string mobile, CancellationToken cancellationToken);
-    Task<bool> VerifyAsync(string mobile, string code, CancellationToken cancellationToken);
+    Task<OtpSendResult> SendAsync(string mobile, CancellationToken cancellationToken, string purpose = "registration");
+    Task<bool> VerifyAsync(string mobile, string code, CancellationToken cancellationToken, string purpose = "registration");
 }
 
 public sealed class RegistrationOtpService : IRegistrationOtpService
@@ -57,13 +57,13 @@ public sealed class RegistrationOtpService : IRegistrationOtpService
         }
     }
 
-    public async Task<OtpSendResult> SendAsync(string mobile, CancellationToken cancellationToken)
+    public async Task<OtpSendResult> SendAsync(string mobile, CancellationToken cancellationToken, string purpose = "registration")
     {
         var gate = GetMobileLock(mobile);
         await gate.WaitAsync(cancellationToken);
         try
         {
-            var cooldownKey = $"registration-otp-cooldown:{mobile}";
+            var cooldownKey = $"registration-otp-cooldown:{purpose}:{mobile}";
             if (_cache.TryGetValue(cooldownKey, out _))
                 return OtpSendResult.CooldownActive;
 
@@ -73,7 +73,7 @@ public sealed class RegistrationOtpService : IRegistrationOtpService
                 return OtpSendResult.SmsUnavailable;
 
             var entry = new OtpEntry(Hash(mobile, code), 0, DateTimeOffset.UtcNow.Add(CodeLifetime));
-            _cache.Set($"registration-otp:{mobile}", entry, entry.ExpiresAtUtc);
+            _cache.Set($"registration-otp:{purpose}:{mobile}", entry, entry.ExpiresAtUtc);
             _cache.Set(cooldownKey, true, ResendCooldown);
             return OtpSendResult.Sent;
         }
@@ -83,13 +83,13 @@ public sealed class RegistrationOtpService : IRegistrationOtpService
         }
     }
 
-    public async Task<bool> VerifyAsync(string mobile, string code, CancellationToken cancellationToken)
+    public async Task<bool> VerifyAsync(string mobile, string code, CancellationToken cancellationToken, string purpose = "registration")
     {
         var gate = GetMobileLock(mobile);
         await gate.WaitAsync(cancellationToken);
         try
         {
-            var key = $"registration-otp:{mobile}";
+            var key = $"registration-otp:{purpose}:{mobile}";
             if (!_cache.TryGetValue(key, out OtpEntry? entry) || entry is null)
                 return false;
 
