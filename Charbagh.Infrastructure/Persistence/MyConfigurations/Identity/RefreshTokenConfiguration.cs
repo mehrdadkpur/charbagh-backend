@@ -47,6 +47,10 @@ public sealed class RefreshTokenConfiguration: IEntityTypeConfiguration<RefreshT
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(x => x.UserId);
+        builder.HasOne(x => x.Branch).WithMany().HasForeignKey(x => x.BranchId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.UserBranchRole).WithMany().HasForeignKey(x => x.UserBranchRoleId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => x.BranchId);
+        builder.HasIndex(x => x.UserBranchRoleId);
 
         builder.HasIndex(x => x.ExpiresAt);
     }
