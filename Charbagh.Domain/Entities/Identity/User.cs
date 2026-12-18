@@ -24,6 +24,13 @@ public class User : BaseEntity
 
     public string? Address { get; private set; }
 
+    public string? GuardianFirstName { get; private set; }
+    public string? GuardianLastName { get; private set; }
+    public string? GuardianMobile { get; private set; }
+    public Gender? GuardianGender { get; private set; }
+    public StudentParentRelationship? GuardianRelationship { get; private set; }
+    public DateTime? GuardianMobileVerifiedAt { get; private set; }
+
     public string? Bio { get; private set; }
 
     public string? ProfileImageUrl { get; private set; }
@@ -210,6 +217,26 @@ public class User : BaseEntity
 
         MarkAsUpdated();
     }
+    public void SetGuardianConsent(string firstName, string lastName, string mobile, Gender gender, StudentParentRelationship relationship)
+    {
+        if (string.IsNullOrWhiteSpace(firstName) || firstName.Trim().Length > 100)
+            throw new ArgumentException("Guardian first name is required and must be at most 100 characters.", nameof(firstName));
+        if (string.IsNullOrWhiteSpace(lastName) || lastName.Trim().Length > 100)
+            throw new ArgumentException("Guardian last name is required and must be at most 100 characters.", nameof(lastName));
+        if (string.IsNullOrWhiteSpace(mobile) || mobile.Trim().Length > 20 || mobile.Trim() == Mobile)
+            throw new ArgumentException("A valid guardian mobile different from the student's mobile is required.", nameof(mobile));
+        if (!Enum.IsDefined(gender) || !Enum.IsDefined(relationship))
+            throw new ArgumentException("Guardian gender or relationship is invalid.");
+
+        GuardianFirstName = firstName.Trim();
+        GuardianLastName = lastName.Trim();
+        GuardianMobile = mobile.Trim();
+        GuardianGender = gender;
+        GuardianRelationship = relationship;
+        GuardianMobileVerifiedAt = DateTime.UtcNow;
+        MarkAsUpdated();
+    }
+
     public void SetProfileImageUrl(string? profileImageUrl)
     {
         ProfileImageUrl = profileImageUrl?.Trim();
