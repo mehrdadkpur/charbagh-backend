@@ -43,21 +43,6 @@ public sealed class EnrollmentRequestsController : ControllerBase
         if (!instrumentExists)
             return NotFound(new { message = "ساز موردنظر پیدا نشد." });
 
-        if (body.TeacherId.HasValue)
-        {
-            var teacherCanTeachInstrument = await _context.TeacherInstruments
-                .Include(x => x.Teacher)
-                .AnyAsync(x =>
-                    x.InstrumentId == body.InstrumentId &&
-                    x.TeacherId == body.TeacherId.Value &&
-                    x.IsActive &&
-                    x.Teacher.Status == TeacherStatus.Active,
-                    cancellationToken);
-
-            if (!teacherCanTeachInstrument)
-                return BadRequest(new { message = "مدرس انتخاب‌شده در حال حاضر برای این ساز فعال نیست." });
-        }
-
         var student = await _context.Students
             .FirstOrDefaultAsync(x => x.UserId == _currentUser.UserId, cancellationToken);
 
@@ -96,7 +81,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
             request = EnrollmentRequest.Create(
                 student.Id,
                 body.InstrumentId,
-                body.TeacherId,
+                null,
                 body.ExperienceLevel,
                 body.PreferredSchedule,
                 body.Notes);
