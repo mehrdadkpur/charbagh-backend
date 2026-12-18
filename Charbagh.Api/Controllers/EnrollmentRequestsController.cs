@@ -283,7 +283,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
         if (classroom is null) return BadRequest(new { message = "اتاق انتخاب‌شده فعال یا متعلق به شعبه جاری نیست." });
 
         var visitConflict = await _context.EnrollmentRequests.AnyAsync(x => x.Id != id &&
-            x.VisitClassroomId == classroom.Id && x.VisitStartAtUtc < end && x.VisitEndAtUtc > start &&
+            (x.VisitClassroomId == classroom.Id || x.StudentId == request.StudentId) && x.VisitStartAtUtc < end && x.VisitEndAtUtc > start &&
             x.Status == EnrollmentRequestStatus.Approved && !x.IntakeCompletedAt.HasValue, cancellationToken);
         var availabilityConflict = await _context.TeacherAvailabilitySlots.AnyAsync(x => x.ClassroomId == classroom.Id &&
             x.IsActive && x.StartAtUtc < end && x.EndAtUtc > start, cancellationToken);
