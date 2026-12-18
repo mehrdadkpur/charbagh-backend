@@ -1,10 +1,16 @@
-﻿namespace Charbagh.Domain.Entities.Identity;
+﻿using Charbagh.Domain.Entities.Branches;
+
+namespace Charbagh.Domain.Entities.Identity;
 
 public sealed class RefreshToken : BaseEntity
 {
     public Guid UserId { get; private set; }
 
     public Guid? LoginHistoryId { get; private set; }
+
+    public Guid? BranchId { get; private set; }
+
+    public Guid? UserBranchRoleId { get; private set; }
 
     public string Token { get; private set; } = null!;
 
@@ -21,6 +27,10 @@ public sealed class RefreshToken : BaseEntity
     public string? DeviceName { get; private set; }
 
     public User User { get; private set; } = null!;
+
+    public Branch? Branch { get; private set; }
+
+    public UserBranchRole? UserBranchRole { get; private set; }
 
     public bool IsExpired => DateTime.UtcNow >= ExpiresAt;
 
@@ -39,7 +49,9 @@ public sealed class RefreshToken : BaseEntity
         string? ipAddress,
         string? userAgent,
         string? deviceName,
-        Guid? loginHistoryId)
+        Guid? loginHistoryId,
+        Guid? branchId,
+        Guid? userBranchRoleId)
     {
         UserId = userId;
         Token = token;
@@ -48,6 +60,8 @@ public sealed class RefreshToken : BaseEntity
         UserAgent = userAgent;
         DeviceName = deviceName;
         LoginHistoryId = loginHistoryId;
+        BranchId = branchId;
+        UserBranchRoleId = userBranchRoleId;
     }
 
     public static RefreshToken Create(
@@ -57,7 +71,9 @@ public sealed class RefreshToken : BaseEntity
         string? ipAddress = null,
         string? userAgent = null,
         string? deviceName = null,
-        Guid? loginHistoryId = null)
+        Guid? loginHistoryId = null,
+        Guid? branchId = null,
+        Guid? userBranchRoleId = null)
     {
         if (userId == Guid.Empty)
             throw new ArgumentException(
@@ -86,6 +102,15 @@ public sealed class RefreshToken : BaseEntity
         refreshToken.MarkAsCreated();
 
         return refreshToken;
+    }
+
+    public void SetContext(Guid branchId, Guid userBranchRoleId)
+    {
+        if (branchId == Guid.Empty || userBranchRoleId == Guid.Empty)
+            throw new ArgumentException("Branch and active role are required.");
+        BranchId = branchId;
+        UserBranchRoleId = userBranchRoleId;
+        MarkAsUpdated();
     }
 
     public void Revoke()
