@@ -28,6 +28,14 @@ public sealed class LessonAssignmentExpiryHostedService : BackgroundService
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
+    private static DateTime ToTehranLocal(DateTime utc)
+    {
+        var normalized = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+        try { return TimeZoneInfo.ConvertTimeFromUtc(normalized, TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran")); }
+        catch (TimeZoneNotFoundException) { return DateTime.SpecifyKind(normalized.AddHours(3.5), DateTimeKind.Unspecified); }
+        catch (InvalidTimeZoneException) { return DateTime.SpecifyKind(normalized.AddHours(3.5), DateTimeKind.Unspecified); }
+    }
+
     private async Task ExpireUnstartedAssignmentsAsync(CancellationToken cancellationToken)
     {
         await using var scope = _scopeFactory.CreateAsyncScope();
@@ -52,7 +60,7 @@ public sealed class LessonAssignmentExpiryHostedService : BackgroundService
                 if (invoice is not null && invoice.PaidAmount == 0 && invoice.Status != InvoiceStatus.Cancelled)
                     invoice.Cancel();
             }
-            assignment.Expire(DateOnly.FromDateTime(DateTime.UtcNow));
+            assignment.Expire(DateOnly.FromDateTime(ToTehranLocal(DateTime.UtcNow)));
         }
 
         await context.SaveChangesAsync(cancellationToken);
