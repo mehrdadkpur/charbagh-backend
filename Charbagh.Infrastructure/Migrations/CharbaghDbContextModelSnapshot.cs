@@ -855,6 +855,9 @@ namespace Charbagh.Infrastructure.Migrations
                     b.Property<Guid?>("BookItemId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("ClassroomId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -885,6 +888,8 @@ namespace Charbagh.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("BookItemId");
+
+                    b.HasIndex("ClassroomId");
 
                     b.HasIndex("LessonAssignmentId");
 
@@ -2650,6 +2655,11 @@ namespace Charbagh.Infrastructure.Migrations
 
             modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.LessonSession", b =>
                 {
+                    b.HasOne("Charbagh.Domain.Entities.Branches.Classroom", "Classroom")
+                        .WithMany()
+                        .HasForeignKey("ClassroomId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Charbagh.Domain.Entities.Education.EducationCatalog.BookItem", null)
                         .WithMany("LessonSessions")
                         .HasForeignKey("BookItemId");
@@ -2661,6 +2671,7 @@ namespace Charbagh.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("LessonAssignment");
+                    b.Navigation("Classroom");
                 });
 
             modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.PracticeAssignment", b =>
