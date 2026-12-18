@@ -401,6 +401,15 @@ public sealed class DashboardController : ControllerBase
             var assignmentIds = new HashSet<Guid>();
             if (!string.IsNullOrWhiteSpace(invoice.Description))
             {
+                const string initialMarker = "CB-INITIAL-ASSIGNMENT:";
+                var initialMarkerIndex = invoice.Description.IndexOf(initialMarker, StringComparison.Ordinal);
+                if (initialMarkerIndex >= 0)
+                {
+                    var initialPayload = invoice.Description[(initialMarkerIndex + initialMarker.Length)..].Trim();
+                    if (Guid.TryParse(initialPayload, out var initialAssignmentId) && assignments.Any(a => a.Id == initialAssignmentId))
+                        assignmentIds.Add(initialAssignmentId);
+                }
+
                 foreach (var markerText in new[] { "CB-SESSIONS:", "CB-SESSION:" })
                 {
                     var markerIndex = invoice.Description.IndexOf(markerText, StringComparison.Ordinal);
