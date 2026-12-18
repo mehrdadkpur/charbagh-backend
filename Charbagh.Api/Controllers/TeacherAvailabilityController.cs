@@ -1,0 +1,121 @@
+using Charbagh.Application.Abstractions.Security;
+using Charbagh.Domain.Entities.Education.StudentEducation;
+using Charbagh.Infrastructure.Persistence.Context;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using System.Data;
+
+namespace Charbagh.Api.Controllers;
+
+[ApiController]
+[Authorize]
+[Route("api/[controller]")]
+public sealed class TeacherAvailabilityController : ControllerBase
+{
+    private readonly CharbaghDbContext _context;
+    private readonly ICurrentUser _currentUser;
+    private readonly ICurrentBranch _currentBranch;
+
+    public TeacherAvailabilityController(CharbaghDbContext context, ICurrentUser currentUser, ICurrentBranch currentBranch)
+    {
+        _context = context;
+        _currentUser = currentUser;
+        _currentBranch = currentBranch;
+    }
+
+    [HttpGet("classrooms")]
+    public async Task<IActionResult> GetClassrooms(CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch) return Forbid();
+        var classrooms = await _context.Classrooms.AsNoTracking()
+            .Where(x => x.BranchId == _currentBranch.BranchId && x.IsActive && x.Capacity >= 1)
+            .OrderBy(x => x.Name)
+            .Select(x => new { x.Id, x.Name, x.Code, x.Capacity })
+            .ToListAsync(cancellationToken);
+        return Ok(classrooms);
+    }
+
+    [HttpGet("mine")]
+    public async Task<IActionResult> GetMine([FromQuery] DateTime? fromUtc, [FromQuery] DateTime? toUtc, CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch) return Forbid();
+        var teacherId = await GetCurrentTeacherIdAsync(cancellationToken);
+        if (!teacherId.HasValue) return Forbid();
+        var from = fromUtc ?? DateTime.UtcNow.Date;
+        var to = toUtc ?? DateTime.UtcNow.Date.AddMonths(2);
+        var slots = await _context.TeacherAvailabilitySlots.AsNoTracking()
+            .Where(x => x.TeacherId == teacherId.Value && x.BranchId == _currentBranch.BranchId &&
+                x.StartAtUtc >= from && x.StartAtUtc < to && x.IsActive)
+            .OrderBy(x => x.StartAtUtc)
+            .Select(x => new { x.Id, x.StartAtUtc, x.EndAtUtc, x.IsBooked, x.Classroom.Name, x.ClassroomId })
+            .ToListAsync(cancellationToken);
+        return Ok(slots);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Create([FromBody] CreateTeacherAvailabilityRequest request, CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch) return Forbid();
+        if (request.StartAtUtc.Offset != TimeSpan.Zero || request.EndAtUtc.Offset != TimeSpan.Zero)
+            return BadRequest(new { message = "زمان‌ها باید به‌صورت UTC ارسال شوند." });
+        var start = request.StartAtUtc.UtcDateTime;
+        var end = request.EndAtUtc.UtcDateTime;
+        if (start.Date != end.Date || (end - start).TotalMinutes < 30 || (end - start).TotalMinutes > 180)
+            return BadRequest(new { message = "هر بازه باید در یک روز و بین ۳۰ تا ۱۸۰ دقیقه باشد." });
+
+        var teacherId = await GetCurrentTeacherIdAsync(cancellationToken);
+        if (!teacherId.HasValue) return Forbid();
+        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var classroom = await _context.Classrooms.FirstOrDefaultAsync(x => x.Id == request.ClassroomId &&
+            x.BranchId == _currentBranch.BranchId && x.IsActive && x.Capacity >= 1, cancellationToken);
+        if (classroom is null) return BadRequest(new { message = "کلاس انتخاب‌شده فعال یا متعلق به شعبه جاری نیست." });
+
+        var overlaps = await _context.TeacherAvailabilitySlots.AnyAsync(x => x.IsActive &&
+            ((x.TeacherId == teacherId.Value) || (x.ClassroomId == classroom.Id)) &&
+            x.StartAtUtc < end && x.EndAtUtc > start, cancellationToken);
+        if (overlaps) return Conflict(new { message = "این بازه با برنامه مدرس یا ظرفیت اتاق تداخل دارد." });
+
+        var scheduledSessionOverlap = await _context.LessonSessions.AnyAsync(x =>
+            x.LessonAssignment.TeacherId == teacherId.Value && x.Status == LessonSessionStatus.Scheduled &&
+            x.SessionDate >= start.Date && x.SessionDate < start.Date.AddDays(1) &&
+            x.StartTime.HasValue && x.EndTime.HasValue &&
+            x.StartTime.Value < end.TimeOfDay && x.EndTime.Value > start.TimeOfDay, cancellationToken);
+        if (scheduledSessionOverlap) return Conflict(new { message = "مدرس در این بازه جلسه برنامه‌ریزی‌شده دیگری دارد." });
+
+        try
+        {
+            var slot = TeacherAvailabilitySlot.Create(teacherId.Value, _currentBranch.BranchId, classroom.Id, start, end);
+            _context.TeacherAvailabilitySlots.Add(slot);
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return CreatedAtAction(nameof(GetMine), new { }, new { slot.Id, slot.StartAtUtc, slot.EndAtUtc, slot.ClassroomId });
+        }
+        catch (ArgumentException exception)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return BadRequest(new { message = exception.Message });
+        }
+    }
+
+    [HttpPost("{id:guid}/deactivate")]
+    public async Task<IActionResult> Deactivate(Guid id, CancellationToken cancellationToken)
+    {
+        var teacherId = await GetCurrentTeacherIdAsync(cancellationToken);
+        if (!teacherId.HasValue) return Forbid();
+        var slot = await _context.TeacherAvailabilitySlots.FirstOrDefaultAsync(x =>
+            x.Id == id && x.TeacherId == teacherId.Value && x.BranchId == _currentBranch.BranchId, cancellationToken);
+        if (slot is null) return NotFound();
+        try { slot.Deactivate(); await _context.SaveChangesAsync(cancellationToken); return NoContent(); }
+        catch (InvalidOperationException exception) { return Conflict(new { message = exception.Message }); }
+    }
+
+    private async Task<Guid?> GetCurrentTeacherIdAsync(CancellationToken cancellationToken)
+    {
+        return await _context.Teachers.Where(x => x.UserId == _currentUser.UserId &&
+            x.Status == TeacherStatus.Active && x.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+            .Select(x => (Guid?)x.Id).FirstOrDefaultAsync(cancellationToken);
+    }
+}
+
+public sealed record CreateTeacherAvailabilityRequest(DateTimeOffset StartAtUtc, DateTimeOffset EndAtUtc, Guid ClassroomId);
