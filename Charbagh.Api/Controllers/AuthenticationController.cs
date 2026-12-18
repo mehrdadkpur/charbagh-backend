@@ -374,7 +374,7 @@ public sealed class AuthenticationController : ControllerBase
             return Conflict(new { message = "برای تغییر تاریخ تولد به زیر ۱۸ سال، تأیید پیامکی والد الزامی است." });
 
         user.UpdateProfileInformation(request.FirstName, request.LastName,
-            request.BirthDate, request.Gender, request.Address, null);
+            request.BirthDate, request.Gender, request.Address, request.Bio);
         await _context.SaveChangesAsync(cancellationToken);
         return Ok(new { user.Id, user.FirstName, user.LastName, user.Mobile, user.Gender, user.BirthDate, user.Address });
     }
@@ -532,7 +532,7 @@ public sealed class AuthenticationController : ControllerBase
 }
 
 public sealed record RegisterMobileRequest(string Mobile);
-public sealed record UpdateOwnProfileRequest(string FirstName, string LastName, Gender Gender, DateOnly? BirthDate, string? Address);
+public sealed record UpdateOwnProfileRequest(string FirstName, string LastName, Gender Gender, DateOnly? BirthDate, string? Address, string? Bio = null);
 
 public sealed record RegisterGuardianOtpRequest(string Mobile);
 public sealed record VerifyLoginOtpRequest(string Mobile, string Code);
