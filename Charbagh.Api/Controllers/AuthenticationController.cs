@@ -120,7 +120,7 @@ public sealed class AuthenticationController : ControllerBase
             return BadRequest(new { message = "نام، نام خانوادگی، جنسیت و تاریخ تولد را به‌درستی تکمیل کنید." });
 
         var nationalityId = request.NationalityId ?? await _context.Nationalities
-            .Where(x => x.Code == "IRN" && x.Status == NationalityStatus.Active)
+            .Where(x => x.Code == "UNK" && x.Status == NationalityStatus.Active)
             .Select(x => (Guid?)x.Id)
             .FirstOrDefaultAsync(cancellationToken);
         if (!nationalityId.HasValue || nationalityId.Value == Guid.Empty ||
