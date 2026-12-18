@@ -44,6 +44,9 @@ public sealed class LessonAssignmentsController : ControllerBase
         if (!command.EnrollmentRequestId.HasValue)
             return BadRequest(new { message = "ایجاد تخصیص فقط از روی یک درخواست ثبت‌نام تأییدشده امکان‌پذیر است." });
 
+        if (!await IsEducationManagerAsync(cancellationToken))
+            return Forbid();
+
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
         var enrollmentRequest = await _context.EnrollmentRequests
             .Include(x => x.Student)
@@ -87,7 +90,15 @@ public sealed class LessonAssignmentsController : ControllerBase
 
         try
         {
-            var result = await _mediator.Send(command, cancellationToken);
+            var stagedCommand = command with
+            {
+                StartDate = DateOnly.FromDateTime(DateTime.UtcNow),
+                SessionFee = 0m,
+                PaymentPlan = PaymentPlanType.PerSession,
+                PackageSessionCount = null,
+                Notes = null
+            };
+            var result = await _mediator.Send(stagedCommand, cancellationToken);
             enrollmentRequest.LinkLessonAssignment(result.Id);
             await _context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -98,6 +109,92 @@ public sealed class LessonAssignmentsController : ControllerBase
             await transaction.RollbackAsync(cancellationToken);
             return Conflict(new { message = exception.Message });
         }
+    }
+
+    [Authorize]
+    [HttpPatch("{id:guid}/teacher-approve")]
+    public async Task<IActionResult> TeacherApprove(Guid id, CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch) return Forbid();
+        var assignment = await _context.LessonAssignments
+            .Include(x => x.Teacher).ThenInclude(x => x.User)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (assignment is null) return NotFound();
+        if (assignment.Teacher.UserId != _currentUser.UserId) return Forbid();
+        if (!await _context.UserBranches.AnyAsync(x => x.UserId == _currentUser.UserId &&
+            x.BranchId == _currentBranch.BranchId && x.IsActive && x.Branch.IsActive, cancellationToken)) return Forbid();
+        try
+        {
+            assignment.MarkTeacherApproved();
+            await _context.SaveChangesAsync(cancellationToken);
+            return Ok(new { assignment.Id, Status = (int)assignment.Status });
+        }
+        catch (InvalidOperationException exception)
+        {
+            return Conflict(new { message = exception.Message });
+        }
+    }
+
+    [Authorize]
+    [HasPermission("LessonAssignments", PermissionAction.Update)]
+    [HttpPost("{id:guid}/initial-pricing")]
+    public async Task<IActionResult> SetInitialPricing(
+        Guid id,
+        [FromBody] SetInitialLessonPricingRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!await IsEducationManagerAsync(cancellationToken)) return Forbid();
+        if (request.SessionFee <= 0 || !Enum.IsDefined(request.PaymentPlan))
+            return BadRequest(new { message = "هزینه جلسه و طرح پرداخت معتبر نیست." });
+
+        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var assignment = await _context.LessonAssignments
+            .Include(x => x.Student)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (assignment is null) return NotFound();
+        if (!_currentBranch.HasBranch || !await _context.UserBranches.AnyAsync(x =>
+            x.UserId == assignment.Student.UserId && x.BranchId == _currentBranch.BranchId &&
+            x.IsActive && x.Branch.IsActive, cancellationToken)) return Forbid();
+
+        var marker = "CB-INITIAL-ASSIGNMENT:" + assignment.Id.ToString("D");
+        if (await _context.Invoices.AnyAsync(x => x.StudentId == assignment.StudentId &&
+            x.Description != null && x.Description.Contains(marker), cancellationToken))
+            return Conflict(new { message = "فاکتور جلسه اول این تخصیص قبلاً صادر شده است." });
+
+        try
+        {
+            assignment.ConfigureInitialPricing(request.SessionFee, request.PaymentPlan, request.PackageSessionCount);
+            var invoice = Invoice.Create(assignment.StudentId, DateTime.UtcNow, "شهریه جلسه اول | " + marker);
+            invoice.AddItem(InvoiceItem.Create(invoice.Id, null, InvoiceItemType.Other,
+                "هزینه جلسه اول آموزشی", request.SessionFee, 1));
+            invoice.Confirm();
+            _context.Invoices.Add(invoice);
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return Ok(new { assignment.Id, Status = (int)assignment.Status, InvoiceId = invoice.Id, Amount = request.SessionFee });
+        }
+        catch (InvalidOperationException exception)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return Conflict(new { message = exception.Message });
+        }
+        catch (ArgumentException exception)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return BadRequest(new { message = exception.Message });
+        }
+    }
+
+    private async Task<bool> IsEducationManagerAsync(CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch ||
+            !Guid.TryParse(User.FindFirst("user_branch_role_id")?.Value, out var activeRoleId))
+            return false;
+        return await _context.UserBranchRoles.AnyAsync(x => x.Id == activeRoleId &&
+            x.UserBranch.UserId == _currentUser.UserId &&
+            x.UserBranch.BranchId == _currentBranch.BranchId &&
+            x.UserBranch.IsActive && x.UserBranch.Branch.IsActive &&
+            x.IsActive && x.Role.IsActive && x.Role.Name == "EducationManager", cancellationToken);
     }
 
     [HasPermission("Invoices", PermissionAction.View)]
@@ -464,3 +561,5 @@ public sealed class LessonAssignmentsController : ControllerBase
     }
 }
 public sealed record CreateLessonBillingInvoiceRequest(IReadOnlyList<Guid> SessionIds);
+
+public sealed record SetInitialLessonPricingRequest(decimal SessionFee, PaymentPlanType PaymentPlan, int? PackageSessionCount);
