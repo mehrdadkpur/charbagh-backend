@@ -893,6 +893,29 @@ namespace Charbagh.Infrastructure.Migrations
                     b.ToTable("LessonSessions", (string)null);
                 });
 
+            modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.TeacherAvailabilitySlot", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("BranchId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("ClassroomId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
+                    b.Property<DateTime>("EndAtUtc").HasColumnType("datetime2");
+                    b.Property<bool>("IsActive").HasColumnType("bit");
+                    b.Property<bool>("IsBooked").HasColumnType("bit");
+                    b.Property<Guid?>("LessonAssignmentId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid?>("LessonSessionId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("StartAtUtc").HasColumnType("datetime2");
+                    b.Property<Guid>("TeacherId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime?>("UpdatedAt").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId");
+                    b.HasIndex("ClassroomId", "StartAtUtc", "EndAtUtc").IsUnique().HasFilter("[IsActive] = 1");
+                    b.HasIndex("LessonAssignmentId");
+                    b.HasIndex("LessonSessionId").IsUnique().HasFilter("[LessonSessionId] IS NOT NULL");
+                    b.HasIndex("TeacherId", "StartAtUtc", "EndAtUtc").IsUnique().HasFilter("[IsActive] = 1");
+                    b.ToTable("TeacherAvailabilitySlots", (string)null);
+                });
+
             modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.PracticeAssignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -990,6 +1013,16 @@ namespace Charbagh.Infrastructure.Migrations
                     b.HasIndex("BookItemId");
 
                     b.ToTable("StudentProgress");
+                });
+
+            modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.TeacherAvailabilitySlot", b =>
+                {
+                    b.HasOne("Charbagh.Domain.Entities.Branches.Branch", "Branch").WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("Charbagh.Domain.Entities.Branches.Classroom", "Classroom").WithMany().HasForeignKey("ClassroomId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("Charbagh.Domain.Entities.Education.StudentEducation.LessonAssignment", "LessonAssignment").WithMany().HasForeignKey("LessonAssignmentId").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("Charbagh.Domain.Entities.Education.StudentEducation.LessonSession", "LessonSession").WithMany().HasForeignKey("LessonSessionId").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("Charbagh.Domain.Entities.People.Teacher", "Teacher").WithMany().HasForeignKey("TeacherId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("Branch"); b.Navigation("Classroom"); b.Navigation("LessonAssignment"); b.Navigation("LessonSession"); b.Navigation("Teacher");
                 });
 
             modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.TeachingPlan", b =>
@@ -3129,6 +3162,15 @@ namespace Charbagh.Infrastructure.Migrations
                     b.Navigation("LessonContents");
 
                     b.Navigation("PracticeAssignments");
+                });
+
+            modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.TeacherAvailabilitySlot", b =>
+                {
+                    b.Navigation("Branch");
+                    b.Navigation("Classroom");
+                    b.Navigation("LessonAssignment");
+                    b.Navigation("LessonSession");
+                    b.Navigation("Teacher");
                 });
 
             modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.TeachingPlan", b =>
