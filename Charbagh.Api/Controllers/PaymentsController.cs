@@ -112,7 +112,8 @@ public sealed class PaymentsController : ControllerBase
 
         await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var invoice = await _context.Invoices.FirstOrDefaultAsync(x =>
-            x.Id == request.InvoiceId && x.Student.UserId == _currentUser.UserId, cancellationToken);
+            x.Id == request.InvoiceId && (x.Student.UserId == _currentUser.UserId ||
+                x.Student.StudentParents.Any(link => link.Parent.UserId == _currentUser.UserId && link.Parent.Status == ParentStatus.Active)), cancellationToken);
         if (invoice is null) return NotFound(new { message = "فاکتور متعلق به حساب شما نیست یا پیدا نشد." });
         if (invoice.Status is InvoiceStatus.Draft or InvoiceStatus.Cancelled or InvoiceStatus.Paid)
             return Conflict(new { message = "این فاکتور در حال حاضر قابل پرداخت نیست." });
