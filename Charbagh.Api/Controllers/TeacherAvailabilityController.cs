@@ -76,11 +76,14 @@ public sealed class TeacherAvailabilityController : ControllerBase
             x.StartAtUtc < end && x.EndAtUtc > start, cancellationToken);
         if (overlaps) return Conflict(new { message = "این بازه با برنامه مدرس یا ظرفیت اتاق تداخل دارد." });
 
+        var localStart = ToTehranLocal(start);
+        var localEnd = ToTehranLocal(end);
         var scheduledSessionOverlap = await _context.LessonSessions.AnyAsync(x =>
-            x.LessonAssignment.TeacherId == teacherId.Value && x.Status == LessonSessionStatus.Scheduled &&
-            x.SessionDate >= start.Date && x.SessionDate < start.Date.AddDays(1) &&
+            (x.LessonAssignment.TeacherId == teacherId.Value || x.ClassroomId == classroom.Id) &&
+            x.Status == LessonSessionStatus.Scheduled &&
+            x.SessionDate >= localStart.Date && x.SessionDate < localStart.Date.AddDays(1) &&
             x.StartTime.HasValue && x.EndTime.HasValue &&
-            x.StartTime.Value < end.TimeOfDay && x.EndTime.Value > start.TimeOfDay, cancellationToken);
+            x.StartTime.Value < localEnd.TimeOfDay && x.EndTime.Value > localStart.TimeOfDay, cancellationToken);
         if (scheduledSessionOverlap) return Conflict(new { message = "مدرس در این بازه جلسه برنامه‌ریزی‌شده دیگری دارد." });
 
         try
@@ -108,6 +111,14 @@ public sealed class TeacherAvailabilityController : ControllerBase
         if (slot is null) return NotFound();
         try { slot.Deactivate(); await _context.SaveChangesAsync(cancellationToken); return NoContent(); }
         catch (InvalidOperationException exception) { return Conflict(new { message = exception.Message }); }
+    }
+
+    private static DateTime ToTehranLocal(DateTime utc)
+    {
+        var normalized = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+        try { return TimeZoneInfo.ConvertTimeFromUtc(normalized, TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran")); }
+        catch (TimeZoneNotFoundException) { return DateTime.SpecifyKind(normalized.AddHours(3.5), DateTimeKind.Unspecified); }
+        catch (InvalidTimeZoneException) { return DateTime.SpecifyKind(normalized.AddHours(3.5), DateTimeKind.Unspecified); }
     }
 
     private async Task<Guid?> GetCurrentTeacherIdAsync(CancellationToken cancellationToken)
