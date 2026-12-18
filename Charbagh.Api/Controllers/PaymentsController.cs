@@ -127,7 +127,11 @@ public sealed class PaymentsController : ControllerBase
                 if (expired) return Conflict(new { message = "مهلت این تخصیص پایان یافته و فاکتور جلسه اول دیگر قابل پرداخت نیست." });
             }
         }
-        if (request.Amount > invoice.RemainingAmount)
+        if (await _context.Payments.AnyAsync(payment => payment.InvoiceId == invoice.Id &&
+            payment.Transactions.Any(transaction => transaction.Type == TransactionType.PaymentReceived &&
+                transaction.Status == TransactionStatus.Pending), cancellationToken))
+            return Conflict(new { message = "یک پرداخت برای این فاکتور در انتظار تأیید است؛ تا تعیین نتیجه، پرداخت دیگری ثبت نکنید." });
+                if (request.Amount > invoice.RemainingAmount)
             return BadRequest(new { message = "مبلغ پرداخت از مانده فاکتور بیشتر است." });
         if (invoice.Description?.Contains("CB-INITIAL-ASSIGNMENT:", StringComparison.Ordinal) == true &&
             request.Amount != invoice.RemainingAmount)
