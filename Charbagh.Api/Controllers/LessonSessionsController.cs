@@ -1,3 +1,5 @@
+using Charbagh.Domain.Enums;
+using Charbagh.Api.Authorization;
 ﻿using MediatR;
 using System.Data;
 using Microsoft.AspNetCore.Mvc;
@@ -30,14 +32,22 @@ public sealed class LessonSessionsController : ControllerBase
         _context = context;
     }
 
+    [Authorize]
+    [HasPermission("LessonSessions", PermissionAction.Create)]
     [HttpPost]
-    public async Task<IActionResult> Create( CreateLessonSessionCommand command, CancellationToken cancellationToken)
+    public async Task<IActionResult> Create(CreateLessonSessionCommand command, CancellationToken cancellationToken)
     {
+        var assignment = await _context.LessonAssignments.FirstOrDefaultAsync(x => x.Id == command.LessonAssignmentId, cancellationToken);
+        if (assignment is null) return NotFound();
+        if (assignment.Status is not (LessonAssignmentStatus.Active or LessonAssignmentStatus.Suspended))
+            return Conflict(new { message = "جلسه فقط پس از پرداخت جلسه اول و فعال‌شدن تخصیص قابل برنامه‌ریزی است." });
         var result = await _mediator.Send(command, cancellationToken);
 
         return CreatedAtAction( nameof(GetById), new { id = result.Id }, result);
     }
 
+    [Authorize]
+    [HasPermission("LessonSessions", PermissionAction.View)]
     [HttpGet]
     public async Task<IActionResult> GetAll ( CancellationToken cancellationToken)
     {
@@ -46,6 +56,8 @@ public sealed class LessonSessionsController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize]
+    [HasPermission("LessonSessions", PermissionAction.View)]
     [HttpGet("assignment/{lessonAssignmentId:guid}")]
     public async Task<IActionResult> GetByAssignment(Guid lessonAssignmentId, CancellationToken cancellationToken)
     {
@@ -53,6 +65,8 @@ public sealed class LessonSessionsController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize]
+    [HasPermission("LessonSessions", PermissionAction.View)]
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id , CancellationToken cancellationToken)
         {
@@ -61,6 +75,7 @@ public sealed class LessonSessionsController : ControllerBase
         }
 
     [Authorize]
+    [HasPermission("LessonSessions", PermissionAction.Update)]
     [HttpPatch("{id:guid}/complete")]
     public async Task<IActionResult> Complete(Guid id, CancellationToken cancellationToken)
     {
@@ -119,6 +134,8 @@ public sealed class LessonSessionsController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize]
+    [HasPermission("LessonSessions", PermissionAction.Update)]
     [HttpPatch("{id:guid}/cancel")]
     public async Task<IActionResult> Cancel(Guid id, CancellationToken cancellationToken)
     {
@@ -126,6 +143,8 @@ public sealed class LessonSessionsController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize]
+    [HasPermission("LessonSessions", PermissionAction.Update)]
     [HttpPatch("{id:guid}/student-absent")]
     public async Task<IActionResult> StudentAbsent(Guid id, CancellationToken cancellationToken)
     {
@@ -133,6 +152,8 @@ public sealed class LessonSessionsController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize]
+    [HasPermission("LessonSessions", PermissionAction.Update)]
     [HttpPatch("{id:guid}/teacher-absent")]
     public async Task<IActionResult> TeacherAbsent(Guid id, CancellationToken cancellationToken)
     {
@@ -140,14 +161,18 @@ public sealed class LessonSessionsController : ControllerBase
         return Ok(result);
     }
 
+    [Authorize]
+    [HasPermission("LessonSessions", PermissionAction.Update)]
     [HttpPut("{id:guid}")]
-    public async Task<IActionResult> Update(Guid id,UpdateLessonSessionCommand command, CancellationToken cancellationToken)
+    public async Task<IActionResult> Update(Guid id, UpdateLessonSessionCommand command, CancellationToken cancellationToken)
     {
-        if (id != command.Id)
-        {
-            return BadRequest();
-        }
-        var result =await _mediator.Send( command, cancellationToken);
+        if (id != command.Id) return BadRequest();
+        var existing = await _context.LessonSessions.Include(x => x.LessonAssignment)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (existing is null) return NotFound();
+        if (existing.LessonAssignment.Status is not (LessonAssignmentStatus.Active or LessonAssignmentStatus.Suspended))
+            return Conflict(new { message = "جلسه تخصیص در مرحله پذیرش یا پرداخت قابل ویرایش نیست." });
+        var result = await _mediator.Send(command, cancellationToken);
         return Ok(result);
     }
 }
