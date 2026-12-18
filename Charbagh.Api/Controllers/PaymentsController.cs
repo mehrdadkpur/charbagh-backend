@@ -12,6 +12,7 @@ using Charbagh.Application.Payments.GetByInvoiceId;
 using Charbagh.Application.Payments.Update;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Charbagh.Api.Controllers;
 
