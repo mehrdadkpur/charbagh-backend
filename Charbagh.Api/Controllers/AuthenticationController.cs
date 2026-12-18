@@ -69,6 +69,28 @@ public sealed class AuthenticationController : ControllerBase
 
     [AllowAnonymous]
     [EnableRateLimiting("RegistrationOtp")]
+    [HttpPost("register-guardian-otp")]
+    public async Task<IActionResult> RegisterGuardianOtp(
+        [FromBody] RegisterGuardianOtpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var mobile = NormalizeMobile(request.Mobile);
+        if (!IsValidMobile(mobile))
+            return BadRequest(new { message = "شماره موبایل والد یا سرپرست معتبر نیست." });
+
+        var sendResult = await _otpService.SendAsync(mobile, cancellationToken, "guardian");
+        if (sendResult == OtpSendResult.CooldownActive)
+            return StatusCode(StatusCodes.Status429TooManyRequests,
+                new { code = "OTP_COOLDOWN", message = "برای ارسال مجدد کد والد، لطفاً ۶۰ ثانیه صبر کنید.", retryAfterSeconds = 60 });
+        if (sendResult == OtpSendResult.SmsUnavailable)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                new { message = "در حال حاضر امکان ارسال پیامک تأیید والد وجود ندارد." });
+
+        return Accepted(new { message = "کد تأیید برای شماره والد ارسال شد.", expiresInSeconds = 300, resendAfterSeconds = 60 });
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("RegistrationOtp")]
     [HttpPost("verify-otp")]
     public async Task<IActionResult> VerifyRegistration(
         [FromBody] VerifyRegistrationRequest request,
@@ -83,19 +105,38 @@ public sealed class AuthenticationController : ControllerBase
             request.FirstName.Trim().Length > 100 ||
             string.IsNullOrWhiteSpace(request.LastName) ||
             request.LastName.Trim().Length > 100 ||
-            string.IsNullOrWhiteSpace(request.Password) ||
-            request.Password.Length < 10 ||
-            request.Password.Length > 128 ||
-            string.IsNullOrWhiteSpace(request.NationalIdentificationNumber) ||
-            request.NationalIdentificationNumber.Trim().Length > 30 ||
-            request.NationalityId == Guid.Empty ||
-            !Enum.IsDefined(request.Gender))
-            return BadRequest(new { message = "لطفاً اطلاعات هویتی و رمز عبور را به‌درستی تکمیل کنید. رمز عبور باید حداقل ۱۰ نویسه باشد." });
+            request.BirthDate is null ||
+            request.BirthDate.Value > DateOnly.FromDateTime(DateTime.UtcNow) ||
+            !Enum.IsDefined(request.Gender) ||
+            (!string.IsNullOrWhiteSpace(request.Password) &&
+             (request.Password.Length < 10 || request.Password.Length > 128)) ||
+            (!string.IsNullOrWhiteSpace(request.NationalIdentificationNumber) && request.NationalIdentificationNumber.Trim().Length > 30))
+            return BadRequest(new { message = "نام، نام خانوادگی، جنسیت و تاریخ تولد را به‌درستی تکمیل کنید." });
 
-        if (!await _context.Nationalities.AnyAsync(
-            x => x.Id == request.NationalityId && x.Status == NationalityStatus.Active,
-            cancellationToken))
-            return BadRequest(new { message = "ملیت انتخاب‌شده معتبر نیست." });
+        var nationalityId = request.NationalityId ?? await _context.Nationalities
+            .Where(x => x.Code == "IRN" && x.Status == NationalityStatus.Active)
+            .Select(x => (Guid?)x.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (!nationalityId.HasValue || nationalityId.Value == Guid.Empty ||
+            !await _context.Nationalities.AnyAsync(
+                x => x.Id == nationalityId.Value && x.Status == NationalityStatus.Active,
+                cancellationToken))
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                new { message = "ملیت پیش‌فرض سامانه در دسترس نیست؛ لطفاً با آموزشگاه تماس بگیرید." });
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var birthDate = request.BirthDate.Value;
+        var age = today.Year - birthDate.Year;
+        if (birthDate > today.AddYears(-age)) age--;
+        var isMinor = age < 18;
+        var guardianMobile = NormalizeMobile(request.GuardianMobile);
+        if (isMinor &&
+            (string.IsNullOrWhiteSpace(request.GuardianFirstName) || request.GuardianFirstName.Trim().Length > 100 ||
+             string.IsNullOrWhiteSpace(request.GuardianLastName) || request.GuardianLastName.Trim().Length > 100 ||
+             !IsValidMobile(guardianMobile) || guardianMobile == mobile ||
+             !Enum.IsDefined(request.GuardianGender) || !Enum.IsDefined(request.GuardianRelationship) ||
+             string.IsNullOrWhiteSpace(request.GuardianCode) || !Regex.IsMatch(request.GuardianCode, @"^\\d{6}$")))
+            return BadRequest(new { message = "برای افراد زیر ۱۸ سال، اطلاعات والد و کد تأیید شماره موبایل والد الزامی است." });
 
         var branch = await _context.Branches
             .Where(x => x.IsActive)
@@ -111,6 +152,9 @@ public sealed class AuthenticationController : ControllerBase
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
                 new { message = "نقش پایه هنرجو در سامانه پیکربندی نشده است." });
 
+        if (isMinor && !await _otpService.VerifyAsync(guardianMobile, request.GuardianCode!, cancellationToken, "guardian"))
+            return Unauthorized(new { code = "GUARDIAN_OTP_INVALID", message = "کد تأیید والد نادرست یا منقضی شده است." });
+
         if (!await _otpService.VerifyAsync(mobile, request.Code, cancellationToken))
             return Unauthorized(new { message = "کد تأیید نادرست، منقضی یا بیش از حد مجاز وارد شده است." });
 
@@ -118,8 +162,11 @@ public sealed class AuthenticationController : ControllerBase
         if (await _context.Users.AnyAsync(x => x.Mobile == mobile, cancellationToken))
             return Conflict(new { message = "این شماره موبایل قبلاً ثبت شده است. وارد حساب خود شوید." });
 
-        var nationalId = request.NationalIdentificationNumber.Trim();
-        if (await _context.Users.AnyAsync(x => x.NationalIdentificationNumber == nationalId, cancellationToken))
+        var nationalId = string.IsNullOrWhiteSpace(request.NationalIdentificationNumber)
+            ? "PENDING-" + Guid.NewGuid().ToString("N")
+            : request.NationalIdentificationNumber.Trim();
+        if (!nationalId.StartsWith("PENDING-", StringComparison.Ordinal) &&
+            await _context.Users.AnyAsync(x => x.NationalIdentificationNumber == nationalId, cancellationToken))
             return Conflict(new { message = "این کد شناسایی قبلاً در سامانه ثبت شده است." });
 
         await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
@@ -130,7 +177,7 @@ public sealed class AuthenticationController : ControllerBase
                 request.LastName.Trim(),
                 mobile,
                 string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(),
-                request.NationalityId,
+                nationalityId.Value,
                 nationalId,
                 request.Gender,
                 string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim(),
@@ -138,7 +185,14 @@ public sealed class AuthenticationController : ControllerBase
                 null,
                 null);
 
-            var password = _passwordHasher.HashPassword(request.Password);
+            if (isMinor)
+                user.SetGuardianConsent(request.GuardianFirstName!, request.GuardianLastName!, guardianMobile,
+                    request.GuardianGender, request.GuardianRelationship);
+
+            var temporaryPassword = string.IsNullOrWhiteSpace(request.Password)
+                ? Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+                : request.Password;
+            var password = _passwordHasher.HashPassword(temporaryPassword);
             user.SetPassword(password.Hash, password.Salt);
             user.ConfirmMobile();
             user.Activate();
@@ -158,7 +212,7 @@ public sealed class AuthenticationController : ControllerBase
                 userAgent = userAgent[..500];
 
             var login = await _sender.Send(
-                new LoginCommand(mobile, request.Password, ipAddress, userAgent),
+                new LoginCommand(mobile, temporaryPassword, ipAddress, userAgent),
                 cancellationToken);
 
             await transaction.CommitAsync(cancellationToken);
@@ -347,17 +401,25 @@ public sealed class AuthenticationController : ControllerBase
 
 public sealed record RegisterMobileRequest(string Mobile);
 
+public sealed record RegisterGuardianOtpRequest(string Mobile);
+
 public sealed record VerifyRegistrationRequest(
     string Mobile,
     string Code,
     string FirstName,
     string LastName,
-    string Password,
-    Guid NationalityId,
-    string NationalIdentificationNumber,
+    string? Password,
+    Guid? NationalityId,
+    string? NationalIdentificationNumber,
     Gender Gender,
     string? Email,
     DateOnly? BirthDate,
-    string? Address);
+    string? Address,
+    string? GuardianFirstName,
+    string? GuardianLastName,
+    string? GuardianMobile,
+    Gender GuardianGender,
+    StudentParentRelationship GuardianRelationship,
+    string? GuardianCode);
 
 public sealed record SetActiveContextRequest(Guid BranchId, Guid UserBranchRoleId);
