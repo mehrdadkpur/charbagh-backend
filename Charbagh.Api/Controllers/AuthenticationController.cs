@@ -334,6 +334,52 @@ public sealed class AuthenticationController : ControllerBase
     }
 
     [Authorize]
+    [HttpGet("profile")]
+    public async Task<IActionResult> GetOwnProfile(CancellationToken cancellationToken)
+    {
+        var profile = await _context.Users.AsNoTracking()
+            .Where(x => x.Id == _currentUser.UserId)
+            .Select(x => new
+            {
+                x.Id, x.FirstName, x.LastName, x.Mobile, x.Email, x.Gender, x.BirthDate,
+                x.Address, x.NationalIdentificationNumber, x.GuardianFirstName,
+                x.GuardianLastName, x.GuardianMobile, x.GuardianGender,
+                x.GuardianRelationship, x.GuardianMobileVerifiedAt,
+                IsStudent = x.Student != null
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+        return profile is null ? NotFound() : Ok(profile);
+    }
+
+    [Authorize]
+    [HttpPut("profile")]
+    public async Task<IActionResult> UpdateOwnProfile(
+        [FromBody] UpdateOwnProfileRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.FirstName) || request.FirstName.Trim().Length > 100 ||
+            string.IsNullOrWhiteSpace(request.LastName) || request.LastName.Trim().Length > 100 ||
+            !Enum.IsDefined(request.Gender) || request.BirthDate is null ||
+            request.BirthDate.Value > DateOnly.FromDateTime(DateTime.UtcNow) ||
+            (request.Address?.Length > 500))
+            return BadRequest(new { message = "نام، نام خانوادگی، جنسیت و تاریخ تولد را به‌درستی وارد کنید." });
+
+        var user = await _context.Users.FirstOrDefaultAsync(x => x.Id == _currentUser.UserId, cancellationToken);
+        if (user is null) return NotFound();
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var age = today.Year - request.BirthDate.Value.Year;
+        if (request.BirthDate.Value > today.AddYears(-age)) age--;
+        if (age < 18 && !user.GuardianMobileVerifiedAt.HasValue)
+            return Conflict(new { message = "برای تغییر تاریخ تولد به زیر ۱۸ سال، تأیید پیامکی والد الزامی است." });
+
+        user.UpdateProfileInformation(request.FirstName, request.LastName,
+            request.BirthDate, request.Gender, request.Address, null);
+        await _context.SaveChangesAsync(cancellationToken);
+        return Ok(new { user.Id, user.FirstName, user.LastName, user.Mobile, user.Gender, user.BirthDate, user.Address });
+    }
+
+    [Authorize]
     [HttpGet("me")]
     public IActionResult Me()
     {
@@ -486,6 +532,7 @@ public sealed class AuthenticationController : ControllerBase
 }
 
 public sealed record RegisterMobileRequest(string Mobile);
+public sealed record UpdateOwnProfileRequest(string FirstName, string LastName, Gender Gender, DateOnly? BirthDate, string? Address);
 
 public sealed record RegisterGuardianOtpRequest(string Mobile);
 public sealed record VerifyLoginOtpRequest(string Mobile, string Code);
