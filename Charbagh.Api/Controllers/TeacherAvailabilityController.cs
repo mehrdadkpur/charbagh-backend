@@ -45,14 +45,16 @@ public sealed class TeacherAvailabilityController : ControllerBase
     {
         if (!_currentBranch.HasBranch) return Forbid();
         var teacherId = await GetCurrentTeacherIdAsync(cancellationToken);
-        if (!teacherId.HasValue) return Forbid();
+        var isEducationManager = await IsEducationManagerAsync(cancellationToken);
+        if (!teacherId.HasValue && !isEducationManager) return Forbid();
         var from = fromUtc ?? DateTime.UtcNow.Date;
         var to = toUtc ?? DateTime.UtcNow.Date.AddMonths(2);
-        var slots = await _context.TeacherAvailabilitySlots.AsNoTracking()
-            .Where(x => x.TeacherId == teacherId.Value && x.BranchId == _currentBranch.BranchId &&
-                x.StartAtUtc >= from && x.StartAtUtc < to && x.IsActive)
-            .OrderBy(x => x.StartAtUtc)
-            .Select(x => new { x.Id, x.StartAtUtc, x.EndAtUtc, x.IsBooked, x.Classroom.Name, x.ClassroomId })
+        var query = _context.TeacherAvailabilitySlots.AsNoTracking()
+            .Where(x => x.BranchId == _currentBranch.BranchId && x.StartAtUtc >= from && x.StartAtUtc < to && x.IsActive);
+        if (teacherId.HasValue) query = query.Where(x => x.TeacherId == teacherId.Value);
+        var slots = await query.OrderBy(x => x.StartAtUtc)
+            .Select(x => new { x.Id, x.StartAtUtc, x.EndAtUtc, x.IsBooked, x.Classroom.Name, x.ClassroomId,
+                TeacherName = x.Teacher.User.FirstName + " " + x.Teacher.User.LastName })
             .ToListAsync(cancellationToken);
         return Ok(slots);
     }
