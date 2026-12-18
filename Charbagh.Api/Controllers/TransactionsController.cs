@@ -96,8 +96,34 @@ public sealed class TransactionsController : ControllerBase
     {
         await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var result = await _sender.Send(new MarkTransactionSuccessfulCommand(id), cancellationToken);
-        await dbTransaction.CommitAsync(cancellationToken);
 
+        var successfulTransaction = await _context.Transactions
+            .Include(x => x.Payment).ThenInclude(x => x.Invoice)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (successfulTransaction is not null &&
+            successfulTransaction.Type == TransactionType.PaymentReceived &&
+            successfulTransaction.Status == TransactionStatus.Successful &&
+            successfulTransaction.Payment.Invoice.Description is string invoiceDescription)
+        {
+            const string markerPrefix = "CB-INITIAL-ASSIGNMENT:";
+            var markerIndex = invoiceDescription.IndexOf(markerPrefix, StringComparison.Ordinal);
+            if (markerIndex >= 0)
+            {
+                var rawId = invoiceDescription[(markerIndex + markerPrefix.Length)..].Trim();
+                if (Guid.TryParse(rawId, out var assignmentId))
+                {
+                    var assignment = await _context.LessonAssignments
+                        .FirstOrDefaultAsync(x => x.Id == assignmentId, cancellationToken);
+                    if (assignment is not null && assignment.Status == LessonAssignmentStatus.AwaitingInitialPayment)
+                    {
+                        assignment.MarkInitialPaymentConfirmed();
+                        await _context.SaveChangesAsync(cancellationToken);
+                    }
+                }
+            }
+        }
+
+        await dbTransaction.CommitAsync(cancellationToken);
         return Ok(result);
     }
 
