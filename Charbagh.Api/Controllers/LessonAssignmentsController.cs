@@ -359,6 +359,19 @@ public sealed class LessonAssignmentsController : ControllerBase
                     billedSessionIds.Add(sessionId);
         }
 
+        var initialInvoiceMarker = "CB-INITIAL-ASSIGNMENT:" + assignment.Id.ToString("D");
+        var hasPaidInitialInvoice = await _context.Invoices.AsNoTracking().AnyAsync(x =>
+            x.StudentId == assignment.StudentId && x.Status != InvoiceStatus.Cancelled &&
+            x.Description != null && x.Description.Contains(initialInvoiceMarker), cancellationToken);
+        if (hasPaidInitialInvoice)
+        {
+            var firstBillableSession = assignment.LessonSessions
+                .Where(x => x.Status != LessonSessionStatus.Cancelled && x.Status != LessonSessionStatus.TeacherAbsent)
+                .OrderBy(x => x.SessionDate).ThenBy(x => x.StartTime)
+                .FirstOrDefault();
+            if (firstBillableSession is not null) billedSessionIds.Add(firstBillableSession.Id);
+        }
+
         var studentInvoices = await _context.Invoices
             .AsNoTracking()
             .Where(x => x.StudentId == assignment.StudentId &&
@@ -455,6 +468,19 @@ public sealed class LessonAssignmentsController : ControllerBase
             foreach (var rawId in payload.Split(','))
                 if (Guid.TryParse(rawId.Trim(), out var sessionId))
                     billedSessionIds.Add(sessionId);
+        }
+
+        var initialInvoiceMarker = "CB-INITIAL-ASSIGNMENT:" + assignment.Id.ToString("D");
+        var hasInitialInvoice = await _context.Invoices.AsNoTracking().AnyAsync(x =>
+            x.StudentId == assignment.StudentId && x.Status != InvoiceStatus.Cancelled &&
+            x.Description != null && x.Description.Contains(initialInvoiceMarker), cancellationToken);
+        if (hasInitialInvoice)
+        {
+            var firstBillableSession = assignment.LessonSessions
+                .Where(x => x.Status != LessonSessionStatus.Cancelled && x.Status != LessonSessionStatus.TeacherAbsent)
+                .OrderBy(x => x.SessionDate).ThenBy(x => x.StartTime)
+                .FirstOrDefault();
+            if (firstBillableSession is not null) billedSessionIds.Add(firstBillableSession.Id);
         }
 
         if (selectedIds.Any(billedSessionIds.Contains))
