@@ -32,4 +32,5 @@ jobs:
           dotnet tool install --global dotnet-ef --version 9.0.9
           echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
           export PATH="$PATH:$HOME/.dotnet/tools"
+          dotnet ef migrations list --no-connect --project Charbagh.Infrastructure/Charbagh.Infrastructure.csproj --startup-project Charbagh.Api/Charbagh.Api.csproj --context CharbaghDbContext
           dotnet ef migrations has-pending-model-changes --project Charbagh.Infrastructure/Charbagh.Infrastructure.csproj --startup-project Charbagh.Api/Charbagh.Api.csproj --context CharbaghDbContext
