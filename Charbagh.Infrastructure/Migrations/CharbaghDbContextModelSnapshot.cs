@@ -1034,10 +1034,6 @@ namespace Charbagh.Infrastructure.Migrations
                 {
                     b.HasOne("Charbagh.Domain.Entities.Branches.Branch", "Branch").WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("Charbagh.Domain.Entities.Branches.Classroom", "Classroom").WithMany().HasForeignKey("ClassroomId").OnDelete(DeleteBehavior.Restrict).IsRequired();
-                    b.HasOne("Charbagh.Domain.Entities.Branches.Classroom", "VisitClassroom")
-                        .WithMany()
-                        .HasForeignKey("VisitClassroomId")
-                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Charbagh.Domain.Entities.Education.StudentEducation.LessonAssignment", "LessonAssignment").WithMany().HasForeignKey("LessonAssignmentId").OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("Charbagh.Domain.Entities.Education.StudentEducation.LessonSession", "LessonSession").WithMany().HasForeignKey("LessonSessionId").OnDelete(DeleteBehavior.Restrict);
@@ -2590,6 +2586,11 @@ namespace Charbagh.Infrastructure.Migrations
                     b.HasOne("Charbagh.Domain.Entities.People.Teacher", "Teacher")
                         .WithMany()
                         .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Charbagh.Domain.Entities.Branches.Classroom", "VisitClassroom")
+                        .WithMany()
+                        .HasForeignKey("VisitClassroomId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Instrument");
