@@ -81,14 +81,21 @@ public sealed class LessonSessionsController : ControllerBase
     {
         await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
 
-        var result = await _mediator.Send(new SetTeachingLessonSessionCommand(id), cancellationToken);
-
         var session = await _context.LessonSessions
             .Include(x => x.LessonAssignment)
+            .Include(x => x.Attendance)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
         if (session is null)
             return NotFound();
+        if (session.Attendance is null)
+            return Conflict(new { message = "پیش از تکمیل جلسه، حضور و غیاب را ثبت کنید." });
+        if (session.Attendance.Status is not (AttendanceStatus.Present or AttendanceStatus.Late))
+            return Conflict(new { message = "برای جلسه دارای غیبت، عملیات غیبت هنرجو را ثبت کنید؛ فقط جلسه برگزارشده قابل تکمیل است." });
+        if (!session.Attendance.CheckInAt.HasValue || !session.Attendance.CheckOutAt.HasValue)
+            return Conflict(new { message = "زمان واقعی ورود و خروج هنرجو باید پیش از تکمیل جلسه ثبت شود." });
+
+        var result = await _mediator.Send(new SetTeachingLessonSessionCommand(id), cancellationToken);
 
         var assignment = session.LessonAssignment;
         var isPaidInitialSession = assignment.Status == LessonAssignmentStatus.AwaitingFirstSession;
