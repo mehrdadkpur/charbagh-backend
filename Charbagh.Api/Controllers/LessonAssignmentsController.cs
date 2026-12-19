@@ -360,7 +360,7 @@ public sealed class LessonAssignmentsController : ControllerBase
         }
 
         var initialInvoiceMarker = "CB-INITIAL-ASSIGNMENT:" + assignment.Id.ToString("D");
-        var hasPaidInitialInvoice = await _context.Invoices.AsNoTracking().AnyAsync(x =>
+        var hasInitialInvoice = await _context.Invoices.AsNoTracking().AnyAsync(x =>
             x.StudentId == assignment.StudentId && x.Status != InvoiceStatus.Cancelled &&
             x.Description != null && x.Description.Contains(initialInvoiceMarker), cancellationToken);
         if (hasPaidInitialInvoice)
