@@ -495,8 +495,14 @@ public sealed class AuthenticationController : ControllerBase
 
         if (!string.IsNullOrWhiteSpace(request.RefreshToken))
         {
+            // IsActive is a domain-computed property and is not mapped to SQL.
+            // Query its persisted conditions directly so EF Core can translate them.
+            var now = DateTime.UtcNow;
             var refreshSession = await _context.RefreshTokens.FirstOrDefaultAsync(x =>
-                x.UserId == userId && x.Token == request.RefreshToken && x.IsActive, cancellationToken);
+                x.UserId == userId &&
+                x.Token == request.RefreshToken &&
+                x.ExpiresAt > now &&
+                x.RevokedAt == null, cancellationToken);
             if (refreshSession is null)
                 return Unauthorized(new { message = "نشست ورود معتبر نیست؛ دوباره وارد شوید." });
             refreshSession.SetContext(selected.BranchId, selected.Id);
