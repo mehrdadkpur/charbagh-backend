@@ -19,13 +19,17 @@ public sealed class LessonAssignmentExpiryHostedService : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        try { await ExpireUnstartedAssignmentsAsync(stoppingToken); }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
+        catch (Exception exception) { _logger.LogError(exception, "Initial lesson assignment expiry processing failed."); }
+
         using var timer = new PeriodicTimer(TimeSpan.FromHours(6));
-        do
+        while (await timer.WaitForNextTickAsync(stoppingToken))
         {
             try { await ExpireUnstartedAssignmentsAsync(stoppingToken); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             catch (Exception exception) { _logger.LogError(exception, "Lesson assignment expiry processing failed."); }
-        } while (await timer.WaitForNextTickAsync(stoppingToken));
+        }
     }
 
     private static DateTime ToTehranLocal(DateTime utc)
@@ -46,10 +50,12 @@ public sealed class LessonAssignmentExpiryHostedService : BackgroundService
             .Where(x => (x.Status == LessonAssignmentStatus.PendingTeacherApproval ||
                          x.Status == LessonAssignmentStatus.AwaitingPricing ||
                          x.Status == LessonAssignmentStatus.AwaitingInitialPayment) &&
-                        (x.UpdatedAt ?? x.CreatedAt) <= cutoff)
+                        x.CreatedAt <= cutoff)
             .ToListAsync(cancellationToken);
         if (assignments.Count == 0) { await transaction.CommitAsync(cancellationToken); return; }
 
+        var expiredCount = 0;
+        var paymentReviewCount = 0;
         foreach (var assignment in assignments)
         {
             if (assignment.Status == LessonAssignmentStatus.AwaitingInitialPayment)
@@ -57,14 +63,24 @@ public sealed class LessonAssignmentExpiryHostedService : BackgroundService
                 var marker = "CB-INITIAL-ASSIGNMENT:" + assignment.Id.ToString("D");
                 var invoice = await context.Invoices.FirstOrDefaultAsync(x =>
                     x.Description != null && x.Description.Contains(marker), cancellationToken);
-                if (invoice is not null && invoice.PaidAmount == 0 && invoice.Status != InvoiceStatus.Cancelled)
+                if (invoice is not null && invoice.PaidAmount > 0)
+                {
+                    // A partial/received payment needs manual reconciliation; never strand received funds by auto-expiring it.
+                    paymentReviewCount++;
+                    continue;
+                }
+                if (invoice is not null && invoice.Status != InvoiceStatus.Cancelled)
                     invoice.Cancel();
             }
+
             assignment.Expire(DateOnly.FromDateTime(ToTehranLocal(DateTime.UtcNow)));
+            expiredCount++;
         }
 
         await context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        _logger.LogInformation("Expired {Count} lesson assignments that were not started within one month.", assignments.Count);
+        _logger.LogInformation("Expired {Count} lesson assignments based on their original issue date.", expiredCount);
+        if (paymentReviewCount > 0)
+            _logger.LogWarning("{Count} unstarted assignments have received partial payments and require manual reconciliation.", paymentReviewCount);
     }
 }
