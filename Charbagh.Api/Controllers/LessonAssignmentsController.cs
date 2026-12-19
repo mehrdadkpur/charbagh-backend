@@ -363,7 +363,7 @@ public sealed class LessonAssignmentsController : ControllerBase
         var hasInitialInvoice = await _context.Invoices.AsNoTracking().AnyAsync(x =>
             x.StudentId == assignment.StudentId && x.Status != InvoiceStatus.Cancelled &&
             x.Description != null && x.Description.Contains(initialInvoiceMarker), cancellationToken);
-        if (hasPaidInitialInvoice)
+        if (hasInitialInvoice)
         {
             var firstBillableSession = assignment.LessonSessions
                 .Where(x => x.Status != LessonSessionStatus.Cancelled && x.Status != LessonSessionStatus.TeacherAbsent)
