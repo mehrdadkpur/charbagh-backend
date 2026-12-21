@@ -39,6 +39,7 @@ public sealed class LessonSessionsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create(CreateLessonSessionCommand command, CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessAssignmentAsync(command.LessonAssignmentId, User, cancellationToken)) return NotFound();
         var assignment = await _context.LessonAssignments.FirstOrDefaultAsync(x => x.Id == command.LessonAssignmentId, cancellationToken);
         if (assignment is null) return NotFound();
@@ -54,7 +55,7 @@ public sealed class LessonSessionsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll ( CancellationToken cancellationToken)
     {
-        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         var result = await _mediator.Send(new GetAllLessonSessionsQuery(), cancellationToken);
         var branchSessionIds = await _ownershipGuard.GetBranchSessionIdsAsync(cancellationToken);
         return Ok(result.Where(x => branchSessionIds.Contains(x.Id)).ToList());
@@ -94,6 +95,7 @@ public sealed class LessonSessionsController : ControllerBase
 
         if (session is null)
             return NotFound();
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessAssignmentAsync(session.LessonAssignmentId, User, cancellationToken)) return NotFound();
         if (session.Attendance is null)
             return Conflict(new { message = "پیش از تکمیل جلسه، حضور و غیاب را ثبت کنید." });
@@ -157,6 +159,7 @@ public sealed class LessonSessionsController : ControllerBase
         var session = await _context.LessonSessions.Include(x => x.LessonAssignment)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (session is null) return NotFound();
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessAssignmentAsync(session.LessonAssignmentId, User, cancellationToken)) return NotFound();
         var isUnstartedFirstSession = session.LessonAssignment.Status == LessonAssignmentStatus.AwaitingFirstSession;
         var result = await _mediator.Send(new CancelLessonSessionCommand(id), cancellationToken);
@@ -211,6 +214,7 @@ public sealed class LessonSessionsController : ControllerBase
         var existing = await _context.LessonSessions.Include(x => x.LessonAssignment)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (existing is null) return NotFound();
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessAssignmentAsync(existing.LessonAssignmentId, User, cancellationToken)) return NotFound();
         if (existing.LessonAssignment.Status is not (LessonAssignmentStatus.Active or LessonAssignmentStatus.Suspended))
             return Conflict(new { message = "جلسه تخصیص در مرحله پذیرش یا پرداخت قابل ویرایش نیست." });
