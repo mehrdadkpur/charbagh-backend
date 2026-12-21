@@ -243,7 +243,8 @@ public sealed class AttendancesController : ControllerBase
     [HasPermission("Attendance", PermissionAction.Update)]
     public async Task<IActionResult> SetLate(Guid id, CancellationToken cancellationToken)
     {
-        if (!await IsAttendanceInActiveBranch(id, cancellationToken))
+        if (!await IsAttendanceInActiveBranch(id, cancellationToken) ||
+            !await _ownershipGuard.CanAccessAttendanceAsync(id, User, cancellationToken))
             return NotFound();
         var result = await _mediator.Send(new SetLateAttendanceCommand(id), cancellationToken);
         return Ok(result);
@@ -253,7 +254,8 @@ public sealed class AttendancesController : ControllerBase
     [HasPermission("Attendance", PermissionAction.Update)]
     public async Task<IActionResult> SetExcuse(Guid id, CancellationToken cancellationToken)
     {
-        if (!await IsAttendanceInActiveBranch(id, cancellationToken))
+        if (!await IsAttendanceInActiveBranch(id, cancellationToken) ||
+            !await _ownershipGuard.CanAccessAttendanceAsync(id, User, cancellationToken))
             return NotFound();
         var result = await _mediator.Send(new SetExcuseAttendanceCommand(id), cancellationToken);
         return Ok(result);
@@ -266,7 +268,8 @@ public sealed class AttendancesController : ControllerBase
         if (id != command.Id)
             return BadRequest();
 
-        if (!await IsAttendanceInActiveBranch(id, cancellationToken))
+        if (!await IsAttendanceInActiveBranch(id, cancellationToken) ||
+            !await _ownershipGuard.CanAccessAttendanceAsync(id, User, cancellationToken))
             return NotFound();
         var result = await _mediator.Send(command, cancellationToken);
         return Ok(result);
