@@ -25,11 +25,13 @@ public sealed class LessonSessionsController : ControllerBase
 {
     private readonly IMediator _mediator;
     private readonly CharbaghDbContext _context;
+    private readonly TeacherOwnershipGuard _ownershipGuard;
 
-    public LessonSessionsController(IMediator mediator, CharbaghDbContext context)
+    public LessonSessionsController(IMediator mediator, CharbaghDbContext context, TeacherOwnershipGuard ownershipGuard)
     {
         _mediator = mediator;
         _context = context;
+        _ownershipGuard = ownershipGuard;
     }
 
     [Authorize]
@@ -37,6 +39,7 @@ public sealed class LessonSessionsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create(CreateLessonSessionCommand command, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessAssignmentAsync(command.LessonAssignmentId, User, cancellationToken)) return NotFound();
         var assignment = await _context.LessonAssignments.FirstOrDefaultAsync(x => x.Id == command.LessonAssignmentId, cancellationToken);
         if (assignment is null) return NotFound();
         if (assignment.Status is not (LessonAssignmentStatus.Active or LessonAssignmentStatus.Suspended))
@@ -51,6 +54,7 @@ public sealed class LessonSessionsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll ( CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
         var result =await _mediator.Send(new GetAllLessonSessionsQuery(), cancellationToken);
 
         return Ok(result);
@@ -61,6 +65,7 @@ public sealed class LessonSessionsController : ControllerBase
     [HttpGet("assignment/{lessonAssignmentId:guid}")]
     public async Task<IActionResult> GetByAssignment(Guid lessonAssignmentId, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessAssignmentAsync(lessonAssignmentId, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new GetLessonSessionsByAssignmentQuery(lessonAssignmentId), cancellationToken);
         return Ok(result);
     }
@@ -70,6 +75,7 @@ public sealed class LessonSessionsController : ControllerBase
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id , CancellationToken cancellationToken)
         {
+            if (!await _ownershipGuard.CanAccessSessionAsync(id, User, cancellationToken)) return NotFound();
             var result = await _mediator.Send(new GetLessonSessionByIdQuery(id), cancellationToken);
             return Ok(result);
         }
@@ -88,6 +94,7 @@ public sealed class LessonSessionsController : ControllerBase
 
         if (session is null)
             return NotFound();
+        if (!await _ownershipGuard.CanAccessAssignmentAsync(session.LessonAssignmentId, User, cancellationToken)) return NotFound();
         if (session.Attendance is null)
             return Conflict(new { message = "پیش از تکمیل جلسه، حضور و غیاب را ثبت کنید." });
         if (session.Attendance.Status is not (AttendanceStatus.Present or AttendanceStatus.Late))
@@ -150,6 +157,7 @@ public sealed class LessonSessionsController : ControllerBase
         var session = await _context.LessonSessions.Include(x => x.LessonAssignment)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (session is null) return NotFound();
+        if (!await _ownershipGuard.CanAccessAssignmentAsync(session.LessonAssignmentId, User, cancellationToken)) return NotFound();
         var isUnstartedFirstSession = session.LessonAssignment.Status == LessonAssignmentStatus.AwaitingFirstSession;
         var result = await _mediator.Send(new CancelLessonSessionCommand(id), cancellationToken);
         if (isUnstartedFirstSession)
@@ -167,6 +175,7 @@ public sealed class LessonSessionsController : ControllerBase
     [HttpPatch("{id:guid}/student-absent")]
     public async Task<IActionResult> StudentAbsent(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessSessionAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new StudentAbsentLessonSessionCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -180,6 +189,7 @@ public sealed class LessonSessionsController : ControllerBase
         var session = await _context.LessonSessions.Include(x => x.LessonAssignment)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (session is null) return NotFound();
+        if (!await _ownershipGuard.CanAccessAssignmentAsync(session.LessonAssignmentId, User, cancellationToken)) return NotFound();
         var isUnstartedFirstSession = session.LessonAssignment.Status == LessonAssignmentStatus.AwaitingFirstSession;
         var result = await _mediator.Send(new TeacherAbsentLessonSessionCommand(id), cancellationToken);
         if (isUnstartedFirstSession)
@@ -201,6 +211,7 @@ public sealed class LessonSessionsController : ControllerBase
         var existing = await _context.LessonSessions.Include(x => x.LessonAssignment)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (existing is null) return NotFound();
+        if (!await _ownershipGuard.CanAccessAssignmentAsync(existing.LessonAssignmentId, User, cancellationToken)) return NotFound();
         if (existing.LessonAssignment.Status is not (LessonAssignmentStatus.Active or LessonAssignmentStatus.Suspended))
             return Conflict(new { message = "جلسه تخصیص در مرحله پذیرش یا پرداخت قابل ویرایش نیست." });
         var result = await _mediator.Send(command, cancellationToken);
