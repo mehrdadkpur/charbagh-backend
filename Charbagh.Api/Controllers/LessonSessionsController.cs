@@ -55,9 +55,9 @@ public sealed class LessonSessionsController : ControllerBase
     public async Task<IActionResult> GetAll ( CancellationToken cancellationToken)
     {
         if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
-        var result =await _mediator.Send(new GetAllLessonSessionsQuery(), cancellationToken);
-
-        return Ok(result);
+        var result = await _mediator.Send(new GetAllLessonSessionsQuery(), cancellationToken);
+        var branchSessionIds = await _ownershipGuard.GetBranchSessionIdsAsync(cancellationToken);
+        return Ok(result.Where(x => branchSessionIds.Contains(x.Id)).ToList());
     }
 
     [Authorize]
