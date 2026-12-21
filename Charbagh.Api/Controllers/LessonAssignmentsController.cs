@@ -339,7 +339,7 @@ public sealed class LessonAssignmentsController : ControllerBase
         var assignment = await _context.LessonAssignments
             .AsNoTracking()
             .Include(x => x.LessonSessions)
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == id && x.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive), cancellationToken);
 
         if (assignment is null)
             return NotFound(new { message = "تخصیص آموزشی پیدا نشد." });
@@ -671,7 +671,7 @@ public sealed class LessonAssignmentsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll ( CancellationToken cancellationToken)
     {
-        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         var result = await _mediator.Send(new GetAllLessonAssignmentsQuery(), cancellationToken);
         var branchAssignmentIds = await _ownershipGuard.GetBranchAssignmentIdsAsync(cancellationToken);
         return Ok(result.Where(x => branchAssignmentIds.Contains(x.Id)).ToList());
@@ -690,7 +690,7 @@ public sealed class LessonAssignmentsController : ControllerBase
     [HttpGet("studentId/{id:guid}")]
     public async Task<IActionResult> GetByStudentId(Guid id, CancellationToken cancellationToken)
     {
-        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
+        if (!await _ownershipGuard.CanAccessStudentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new GetLessonAssignmentByStudentIdQuery(id), cancellationToken);
         return Ok(result);
     }
@@ -699,6 +699,8 @@ public sealed class LessonAssignmentsController : ControllerBase
     [HttpPatch("{id:guid}/complete")]
     public async Task<IActionResult> Complete(Guid id , DateOnly EndDate , CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
+        if (!await _ownershipGuard.CanAccessAssignmentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new CompleteLessonAssignmentCommand(id , EndDate), cancellationToken);
         return Ok(result);
     }
@@ -707,6 +709,8 @@ public sealed class LessonAssignmentsController : ControllerBase
     [HttpPatch("{id:guid}/suspend")]
     public async Task<IActionResult> Suspend(Guid id, CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
+        if (!await _ownershipGuard.CanAccessAssignmentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SuspendLessonAssignmentCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -715,6 +719,8 @@ public sealed class LessonAssignmentsController : ControllerBase
     [HttpPatch("{id:guid}/resume")]
     public async Task<IActionResult> Resume(Guid id, CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
+        if (!await _ownershipGuard.CanAccessAssignmentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new ResumeLessonAssignmentCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -723,6 +729,8 @@ public sealed class LessonAssignmentsController : ControllerBase
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id,UpdateLessonAssignmentCommand command, CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
+        if (!await _ownershipGuard.CanAccessAssignmentAsync(id, User, cancellationToken)) return NotFound();
         if (id != command.Id)
         {
             return BadRequest();
