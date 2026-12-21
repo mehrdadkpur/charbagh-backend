@@ -20,16 +20,19 @@ namespace Charbagh.Api.Controllers;
 public sealed class EvaluationsController : ControllerBase
 {
     private readonly IMediator _mediator;
+    private readonly TeacherOwnershipGuard _ownershipGuard;
 
-    public EvaluationsController(IMediator mediator)
+    public EvaluationsController(IMediator mediator, TeacherOwnershipGuard ownershipGuard)
     {
         _mediator = mediator;
+        _ownershipGuard = ownershipGuard;
     }
 
     [HttpPost]
     [HasPermission("Evaluations", PermissionAction.Create)]
     public async Task<IActionResult> Create(CreateEvaluationCommand command, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessSessionAsync(command.LessonSessionId, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(command, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
     }
@@ -38,6 +41,7 @@ public sealed class EvaluationsController : ControllerBase
     [HasPermission("Evaluations", PermissionAction.View)]
     public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
         var result = await _mediator.Send(new GetAllEvaluationsQuery(), cancellationToken);
         return Ok(result);
     }
@@ -46,6 +50,7 @@ public sealed class EvaluationsController : ControllerBase
     [HasPermission("Evaluations", PermissionAction.View)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessEvaluationAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new GetEvaluationByIdQuery(id), cancellationToken);
         return Ok(result);
     }
@@ -54,6 +59,7 @@ public sealed class EvaluationsController : ControllerBase
     [HasPermission("Evaluations", PermissionAction.Update)]
     public async Task<IActionResult> SetNotAssigned(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessEvaluationAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetNotAssignedPracticeCompletionStatusEvaluationCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -62,6 +68,7 @@ public sealed class EvaluationsController : ControllerBase
     [HasPermission("Evaluations", PermissionAction.Update)]
     public async Task<IActionResult> SetNotComplete(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessEvaluationAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetNotCompletePracticeCompletionStatusEvaluationCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -70,6 +77,7 @@ public sealed class EvaluationsController : ControllerBase
     [HasPermission("Evaluations", PermissionAction.Update)]
     public async Task<IActionResult> SetPartialyComplete(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessEvaluationAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetPartiallyCompletePracticeCompletionStatusEvaluationCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -78,6 +86,7 @@ public sealed class EvaluationsController : ControllerBase
     [HasPermission("Evaluations", PermissionAction.Update)]
     public async Task<IActionResult> SetComplete(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessEvaluationAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetCompletePracticeCompletionStatusEvaluationCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -89,6 +98,7 @@ public sealed class EvaluationsController : ControllerBase
         if (id != command.Id)
             return BadRequest();
 
+        if (!await _ownershipGuard.CanAccessEvaluationAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(command, cancellationToken);
         return Ok(result);
     }
