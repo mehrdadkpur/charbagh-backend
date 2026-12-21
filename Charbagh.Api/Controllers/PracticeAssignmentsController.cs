@@ -360,6 +360,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create( CreatePracticeAssignmentCommand command, CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessSessionAsync(command.LessonSessionId, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(command, cancellationToken);
 
@@ -370,7 +371,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll ( CancellationToken cancellationToken)
     {
-        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         var result = await _mediator.Send(new GetAllPracticeAssignmentsQuery(), cancellationToken);
         var branchPracticeIds = await _ownershipGuard.GetBranchPracticeIdsAsync(cancellationToken);
         return Ok(result.Where(x => branchPracticeIds.Contains(x.Id)).ToList());
@@ -380,7 +381,8 @@ public sealed class PracticeAssignmentsController : ControllerBase
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id , CancellationToken cancellationToken)
         {
-            if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
+            if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
+        if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
             var result = await _mediator.Send(new GetPracticeAssignmentByIdQuery(id), cancellationToken);
             return Ok(result);
         }
