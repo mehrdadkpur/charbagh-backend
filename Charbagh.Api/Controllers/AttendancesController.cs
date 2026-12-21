@@ -54,6 +54,7 @@ public sealed class AttendancesController : ControllerBase
     {
         if (!_currentBranch.HasBranch || !_currentUser.IsAuthenticated)
             return BadRequest(new { message = "شعبه یا کاربر فعال مشخص نیست." });
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessSessionAsync(command.LessonSessionId, User, cancellationToken)) return NotFound();
 
         var sessionInBranch = await _context.LessonSessions
@@ -75,7 +76,7 @@ public sealed class AttendancesController : ControllerBase
     {
         if (!_currentBranch.HasBranch)
             return BadRequest(new { message = "ابتدا شعبه فعال را انتخاب کنید." });
-        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
 
         var result = await _context.Attendances.AsNoTracking()
             .Where(x => x.LessonSession.LessonAssignment.Student.User.UserBranches.Any(branch =>
@@ -95,6 +96,7 @@ public sealed class AttendancesController : ControllerBase
     public async Task<IActionResult> GetByLessonSession(Guid lessonSessionId, CancellationToken cancellationToken)
     {
         if (!await IsAttendanceSessionInActiveBranch(lessonSessionId, cancellationToken) ||
+            await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken) ||
             !await _ownershipGuard.CanAccessSessionAsync(lessonSessionId, User, cancellationToken))
             return NotFound();
         var result = await _mediator.Send(new GetAttendanceByLessonSessionQuery(lessonSessionId), cancellationToken);
@@ -222,6 +224,7 @@ public sealed class AttendancesController : ControllerBase
     public async Task<IActionResult> SetPresent(Guid id, CancellationToken cancellationToken)
     {
         if (!await IsAttendanceInActiveBranch(id, cancellationToken) ||
+            await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken) ||
             !await _ownershipGuard.CanAccessAttendanceAsync(id, User, cancellationToken))
             return NotFound();
         var result = await _mediator.Send(new SetPresentAttendanceCommand(id), cancellationToken);
