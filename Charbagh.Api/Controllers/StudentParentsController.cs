@@ -31,6 +31,9 @@ public sealed class StudentParentsController : ControllerBase
     [HasPermission("StudentParents", PermissionAction.Create)]
     public async Task<IActionResult> Create(CreateStudentParentCommand command, CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
+        if (!await _ownershipGuard.CanAccessStudentAsync(command.StudentId, User, cancellationToken) ||
+            !await _ownershipGuard.CanAccessParentRelationsAsync(command.ParentId, User, cancellationToken)) return NotFound();
         try
         {
             var result = await _mediator.Send(command, cancellationToken);
@@ -89,6 +92,7 @@ public sealed class StudentParentsController : ControllerBase
     {
         if (id != command.Id)
             return BadRequest();
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessStudentParentAsync(id, User, cancellationToken)) return NotFound();
 
         try
@@ -111,6 +115,7 @@ public sealed class StudentParentsController : ControllerBase
     [HasPermission("StudentParents", PermissionAction.Delete)]
     public async Task<IActionResult> RemoveStudentParent(Guid id, CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessStudentParentAsync(id, User, cancellationToken)) return NotFound();
         await _mediator.Send(new RemoveStudentParentCommand(id), cancellationToken);
         return NoContent();
