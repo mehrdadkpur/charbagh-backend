@@ -208,6 +208,38 @@ public sealed class LessonAssignmentsController : ControllerBase
 
     [Authorize]
     [HasPermission("LessonAssignments", PermissionAction.View)]
+
+    [Authorize]
+    [HttpGet("teacher-mine")]
+    public async Task<IActionResult> GetTeacherMine(CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch || !await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken))
+            return Forbid();
+
+        var assignments = await _context.LessonAssignments.AsNoTracking()
+            .Where(x => x.Teacher.UserId == _currentUser.UserId &&
+                x.Teacher.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive) &&
+                x.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+            .OrderByDescending(x => x.StartDate)
+            .Select(x => new
+            {
+                x.Id,
+                x.StudentId,
+                StudentName = x.Student.User.FirstName + " " + x.Student.User.LastName,
+                x.Student.StudentCode,
+                InstrumentName = x.Instrument.Name,
+                BookTitle = x.Book.Title,
+                Status = (int)x.Status,
+                x.StartDate,
+                x.EndDate,
+                SessionCount = x.LessonSessions.Count,
+                ScheduledSessionCount = x.LessonSessions.Count(s => s.Status == LessonSessionStatus.Scheduled)
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(assignments);
+    }
+
     [HttpGet("teacher-pending")]
     public async Task<IActionResult> GetTeacherPending(CancellationToken cancellationToken)
     {
