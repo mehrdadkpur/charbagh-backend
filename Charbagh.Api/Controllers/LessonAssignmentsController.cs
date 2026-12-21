@@ -126,7 +126,7 @@ public sealed class LessonAssignmentsController : ControllerBase
     [HttpGet("{id:guid}/available-first-sessions")]
     public async Task<IActionResult> GetAvailableFirstSessions(Guid id, CancellationToken cancellationToken)
     {
-        if (!_currentBranch.HasBranch) return Forbid();
+        if (!_currentBranch.HasBranch || !(await _ownershipGuard.IsStudentContextAsync(User, cancellationToken) || await _ownershipGuard.IsParentContextAsync(User, cancellationToken))) return Forbid();
         var assignment = await _context.LessonAssignments.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == id && (x.Student.UserId == _currentUser.UserId || x.Student.StudentParents.Any(link => link.Parent.UserId == _currentUser.UserId && link.Parent.Status == ParentStatus.Active)) &&
                 x.Status == LessonAssignmentStatus.AwaitingFirstSession &&
@@ -152,6 +152,7 @@ public sealed class LessonAssignmentsController : ControllerBase
     public async Task<IActionResult> BookFirstSession(Guid id, [FromBody] BookFirstLessonSessionRequest request, CancellationToken cancellationToken)
     {
         if (!_currentBranch.HasBranch || request.SlotId == Guid.Empty) return BadRequest();
+        if (!(await _ownershipGuard.IsStudentContextAsync(User, cancellationToken) || await _ownershipGuard.IsParentContextAsync(User, cancellationToken))) return Forbid();
         await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var assignment = await _context.LessonAssignments
             .FirstOrDefaultAsync(x => x.Id == id && (x.Student.UserId == _currentUser.UserId || x.Student.StudentParents.Any(link => link.Parent.UserId == _currentUser.UserId && link.Parent.Status == ParentStatus.Active)) &&
@@ -433,7 +434,7 @@ public sealed class LessonAssignmentsController : ControllerBase
 
         var assignment = await _context.LessonAssignments
             .Include(x => x.LessonSessions)
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == id && x.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive), cancellationToken);
 
         if (assignment is null)
             return NotFound(new { message = "تخصیص آموزشی پیدا نشد." });
@@ -576,10 +577,11 @@ public sealed class LessonAssignmentsController : ControllerBase
     {
         if (_currentUser.UserId == Guid.Empty)
             return Unauthorized();
+        if (!_currentBranch.HasBranch || !await _ownershipGuard.IsStudentContextAsync(User, cancellationToken)) return Forbid();
 
         var assignments = await _context.LessonAssignments
             .AsNoTracking()
-            .Where(x => x.Student.UserId == _currentUser.UserId)
+            .Where(x => x.Student.UserId == _currentUser.UserId && x.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
             .OrderByDescending(x => x.StartDate)
             .Select(x => new
             {
@@ -692,7 +694,8 @@ public sealed class LessonAssignmentsController : ControllerBase
     {
         if (!await _ownershipGuard.CanAccessStudentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new GetLessonAssignmentByStudentIdQuery(id), cancellationToken);
-        return Ok(result);
+        var branchAssignmentIds = await _ownershipGuard.GetBranchAssignmentIdsAsync(cancellationToken);
+        return Ok(result.Where(x => branchAssignmentIds.Contains(x.Id)).ToList());
     }
 
     [HasPermission("LessonAssignments", PermissionAction.Update)]
