@@ -8,6 +8,7 @@ using Charbagh.Application.Evaluations.SetNotComplete;
 using Charbagh.Application.Evaluations.SetPartiallyComplete;
 using Charbagh.Application.Evaluations.Update;
 using Charbagh.Domain.Enums;
+using Charbagh.Application.Abstractions.Security;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -21,11 +22,13 @@ public sealed class EvaluationsController : ControllerBase
 {
     private readonly IMediator _mediator;
     private readonly TeacherOwnershipGuard _ownershipGuard;
+    private readonly ICurrentUser _currentUser;
 
-    public EvaluationsController(IMediator mediator, TeacherOwnershipGuard ownershipGuard)
+    public EvaluationsController(IMediator mediator, TeacherOwnershipGuard ownershipGuard, ICurrentUser currentUser)
     {
         _mediator = mediator;
         _ownershipGuard = ownershipGuard;
+        _currentUser = currentUser;
     }
 
     [HttpPost]
@@ -33,7 +36,7 @@ public sealed class EvaluationsController : ControllerBase
     public async Task<IActionResult> Create(CreateEvaluationCommand command, CancellationToken cancellationToken)
     {
         if (!await _ownershipGuard.CanAccessSessionAsync(command.LessonSessionId, User, cancellationToken)) return NotFound();
-        var result = await _mediator.Send(command, cancellationToken);
+        var result = await _mediator.Send(command with { EvaluatedByUserId = _currentUser.UserId }, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
     }
 
