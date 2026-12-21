@@ -38,6 +38,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
         CreateTeacherInstrumentCommand command,
         CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessTeacherAsync(command.TeacherId, cancellationToken)) return NotFound();
         var result = await _sender.Send(
             command,
@@ -55,7 +56,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
         Guid id,
         CancellationToken cancellationToken)
     {
-        if (!await _ownershipGuard.CanAccessTeacherInstrumentAsync(id, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanAccessTeacherInstrumentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _sender.Send(
             new GetTeacherInstrumentByIdQuery(id),
             cancellationToken);
@@ -68,6 +69,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
     public async Task<IActionResult> GetAll(
         CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
         var result = await _sender.Send(
             new GetAllTeacherInstrumentsQuery(),
             cancellationToken);
@@ -82,6 +84,8 @@ public sealed class TeacherInstrumentsController : ControllerBase
         CancellationToken cancellationToken)
     {
         if (!await _ownershipGuard.CanAccessTeacherAsync(teacherId, cancellationToken)) return NotFound();
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) &&
+            !await _ownershipGuard.CanAccessTeacherAsync(teacherId, cancellationToken)) return NotFound();
         var result = await _sender.Send(
             new GetTeacherInstrumentsByTeacherIdQuery(teacherId),
             cancellationToken);
@@ -95,6 +99,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
         Guid instrumentId,
         CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
         var result = await _sender.Send(
             new GetTeacherInstrumentsByInstrumentIdQuery(instrumentId),
             cancellationToken);
