@@ -46,7 +46,8 @@ public sealed class EvaluationsController : ControllerBase
     {
         if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
         var result = await _mediator.Send(new GetAllEvaluationsQuery(), cancellationToken);
-        return Ok(result);
+        var branchEvaluationIds = await _ownershipGuard.GetBranchEvaluationIdsAsync(cancellationToken);
+        return Ok(result.Where(x => branchEvaluationIds.Contains(x.Id)).ToList());
     }
 
     [HttpGet("{id:guid}")]
