@@ -232,13 +232,19 @@ public sealed class TeacherOwnershipGuard
             return false;
 
         var isTeacher = await IsTeacherContextAsync(user, cancellationToken);
+        var isStudent = await IsStudentContextAsync(user, cancellationToken);
+        var isParent = await IsParentContextAsync(user, cancellationToken);
+
         return await _context.LessonAssignments.AsNoTracking().AnyAsync(x =>
             x.Id == assignmentId &&
             x.Student.User.UserBranches.Any(b =>
                 b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive) &&
-            (!isTeacher || x.Teacher.UserId == _currentUser.UserId) &&
-            (!isTeacher || x.Teacher.User.UserBranches.Any(b =>
-                b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive)),
+            (!isTeacher || (x.Teacher.UserId == _currentUser.UserId &&
+                x.Teacher.User.UserBranches.Any(b =>
+                    b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))) &&
+            (!isStudent || x.Student.UserId == _currentUser.UserId) &&
+            (!isParent || x.Student.StudentParents.Any(link =>
+                link.Parent.UserId == _currentUser.UserId && link.Parent.Status == ParentStatus.Active)),
             cancellationToken);
     }
 
