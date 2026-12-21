@@ -68,10 +68,13 @@ public sealed class TeacherOwnershipGuard
                 b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive), cancellationToken);
     }
 
-    public async Task<bool> CanAccessTeacherInstrumentAsync(Guid teacherInstrumentId, CancellationToken cancellationToken)
+    public async Task<bool> CanAccessTeacherInstrumentAsync(Guid teacherInstrumentId, ClaimsPrincipal user, CancellationToken cancellationToken)
     {
+        var isTeacher = await IsTeacherContextAsync(user, cancellationToken);
         return _currentBranch.HasBranch && await _context.TeacherInstruments.AsNoTracking().AnyAsync(x =>
-            x.Id == teacherInstrumentId && x.Teacher.User.UserBranches.Any(b =>
+            x.Id == teacherInstrumentId &&
+            (!isTeacher || x.Teacher.UserId == _currentUser.UserId) &&
+            x.Teacher.User.UserBranches.Any(b =>
                 b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive), cancellationToken);
     }
 
