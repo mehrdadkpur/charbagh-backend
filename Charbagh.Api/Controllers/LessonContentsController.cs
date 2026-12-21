@@ -33,6 +33,7 @@ public sealed class LessonContentsController : ControllerBase
     [HasPermission("LessonContents", PermissionAction.Create)]
     public async Task<IActionResult> Create(CreateLessonContentCommand command, CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessSessionAsync(command.LessonSessionId, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(command, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
@@ -42,7 +43,7 @@ public sealed class LessonContentsController : ControllerBase
     [HasPermission("LessonContents", PermissionAction.View)]
     public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
     {
-        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         var result = await _mediator.Send(new GetAllLessonContentsQuery(), cancellationToken);
         var branchContentIds = await _ownershipGuard.GetBranchLessonContentIdsAsync(cancellationToken);
         return Ok(result.Where(x => branchContentIds.Contains(x.Id)).ToList());
@@ -70,6 +71,7 @@ public sealed class LessonContentsController : ControllerBase
     [HasPermission("LessonContents", PermissionAction.Update)]
     public async Task<IActionResult> SetTeaching(Guid id, CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetTeachingLessonContentTypeCommand(id), cancellationToken);
         return Ok(result);
@@ -109,6 +111,7 @@ public sealed class LessonContentsController : ControllerBase
         if (id != command.Id)
             return BadRequest();
 
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(command, cancellationToken);
         return Ok(result);
