@@ -225,7 +225,6 @@ public sealed class AttendancesController : ControllerBase
     {
         if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await IsAttendanceInActiveBranch(id, cancellationToken) ||
-            await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken) ||
             !await _ownershipGuard.CanAccessAttendanceAsync(id, User, cancellationToken))
             return NotFound();
         var result = await _mediator.Send(new SetPresentAttendanceCommand(id), cancellationToken);
@@ -275,6 +274,7 @@ public sealed class AttendancesController : ControllerBase
         if (id != command.Id)
             return BadRequest();
 
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await IsAttendanceInActiveBranch(id, cancellationToken) ||
             !await _ownershipGuard.CanAccessAttendanceAsync(id, User, cancellationToken))
             return NotFound();
