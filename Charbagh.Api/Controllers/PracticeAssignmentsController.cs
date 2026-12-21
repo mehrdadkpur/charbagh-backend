@@ -51,8 +51,6 @@ public sealed class PracticeAssignmentsController : ControllerBase
     }
 
     [Authorize]
-
-    [Authorize]
     [HttpGet("teacher-mine")]
     public async Task<IActionResult> GetTeacherMine(CancellationToken cancellationToken)
     {
