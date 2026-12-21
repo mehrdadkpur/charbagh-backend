@@ -103,6 +103,21 @@ public sealed class TeacherOwnershipGuard
             await CanAccessSessionAsync(sessionId.Value, user, cancellationToken);
     }
 
+
+    public async Task<bool> CanAccessPracticeAsync(
+        Guid practiceAssignmentId,
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken)
+    {
+        var sessionId = await _context.PracticeAssignments.AsNoTracking()
+            .Where(x => x.Id == practiceAssignmentId)
+            .Select(x => (Guid?)x.LessonSessionId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return sessionId.HasValue &&
+            await CanAccessSessionAsync(sessionId.Value, user, cancellationToken);
+    }
+
     public async Task<bool> CanAccessAttendanceAsync(
         Guid attendanceId,
         ClaimsPrincipal user,
