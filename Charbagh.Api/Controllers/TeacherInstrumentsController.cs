@@ -10,6 +10,8 @@ using MediatR;
 using Charbagh.Api.Authorization;
 using Charbagh.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
+using Charbagh.Infrastructure.Persistence.Context;
+using Charbagh.Application.Abstractions.Security;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Charbagh.Api.Controllers.People;
@@ -20,10 +22,14 @@ namespace Charbagh.Api.Controllers.People;
 public sealed class TeacherInstrumentsController : ControllerBase
 {
     private readonly ISender _sender;
+    private readonly TeacherOwnershipGuard _ownershipGuard;
+    private readonly ICurrentBranch _currentBranch;
 
-    public TeacherInstrumentsController(ISender sender)
+    public TeacherInstrumentsController(ISender sender, TeacherOwnershipGuard ownershipGuard, ICurrentBranch currentBranch)
     {
         _sender = sender;
+        _ownershipGuard = ownershipGuard;
+        _currentBranch = currentBranch;
     }
 
     [HttpPost]
@@ -48,6 +54,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
         Guid id,
         CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessTeacherInstrumentAsync(id, cancellationToken)) return NotFound();
         var result = await _sender.Send(
             new GetTeacherInstrumentByIdQuery(id),
             cancellationToken);
@@ -63,8 +70,8 @@ public sealed class TeacherInstrumentsController : ControllerBase
         var result = await _sender.Send(
             new GetAllTeacherInstrumentsQuery(),
             cancellationToken);
-
-        return Ok(result);
+        var branchTeacherIds = await _ownershipGuard.GetBranchTeacherIdsAsync(cancellationToken);
+        return Ok(result.Where(x => branchTeacherIds.Contains(x.TeacherId)).ToList());
     }
 
     [HttpGet("teacher/{teacherId:guid}")]
@@ -73,6 +80,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
         Guid teacherId,
         CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessTeacherAsync(teacherId, cancellationToken)) return NotFound();
         var result = await _sender.Send(
             new GetTeacherInstrumentsByTeacherIdQuery(teacherId),
             cancellationToken);
@@ -89,8 +97,8 @@ public sealed class TeacherInstrumentsController : ControllerBase
         var result = await _sender.Send(
             new GetTeacherInstrumentsByInstrumentIdQuery(instrumentId),
             cancellationToken);
-
-        return Ok(result);
+        var branchTeacherIds = await _ownershipGuard.GetBranchTeacherIdsAsync(cancellationToken);
+        return Ok(result.Where(x => branchTeacherIds.Contains(x.TeacherId)).ToList());
     }
 
     [HttpPut("{id:guid}")]
@@ -102,6 +110,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
     {
         if (id != command.Id)
             return BadRequest();
+        if (!await _ownershipGuard.CanAccessTeacherInstrumentAsync(id, cancellationToken)) return NotFound();
 
         var result = await _sender.Send(
             command,
@@ -116,6 +125,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
         Guid id,
         CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessTeacherInstrumentAsync(id, cancellationToken)) return NotFound();
         var result = await _sender.Send(
             new ActivateTeacherInstrumentCommand(id),
             cancellationToken);
@@ -129,6 +139,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
         Guid id,
         CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessTeacherInstrumentAsync(id, cancellationToken)) return NotFound();
         var result = await _sender.Send(
             new DeactivateTeacherInstrumentCommand(id),
             cancellationToken);
