@@ -672,9 +672,9 @@ public sealed class LessonAssignmentsController : ControllerBase
     public async Task<IActionResult> GetAll ( CancellationToken cancellationToken)
     {
         if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
-        var result =await _mediator.Send(new GetAllLessonAssignmentsQuery(), cancellationToken);
-
-        return Ok(result);
+        var result = await _mediator.Send(new GetAllLessonAssignmentsQuery(), cancellationToken);
+        var branchAssignmentIds = await _ownershipGuard.GetBranchAssignmentIdsAsync(cancellationToken);
+        return Ok(result.Where(x => branchAssignmentIds.Contains(x.Id)).ToList());
     }
 
     [HasPermission("LessonAssignments", PermissionAction.View)]
