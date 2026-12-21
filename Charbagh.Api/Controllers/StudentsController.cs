@@ -27,19 +27,22 @@ public sealed class StudentsController : ControllerBase
     private readonly ICurrentUser _currentUser;
     private readonly ICurrentBranch _currentBranch;
     private readonly IPermissionChecker _permissionChecker;
+    private readonly TeacherOwnershipGuard _ownershipGuard;
 
     public StudentsController(
         IMediator mediator,
         CharbaghDbContext context,
         ICurrentUser currentUser,
         ICurrentBranch currentBranch,
-        IPermissionChecker permissionChecker)
+        IPermissionChecker permissionChecker,
+        TeacherOwnershipGuard ownershipGuard)
     {
         _mediator = mediator;
         _context = context;
         _currentUser = currentUser;
         _currentBranch = currentBranch;
         _permissionChecker = permissionChecker;
+        _ownershipGuard = ownershipGuard;
     }
 
     [HttpPost]
@@ -55,7 +58,10 @@ public sealed class StudentsController : ControllerBase
     [HasPermission("Students", PermissionAction.View)]
     public async Task<IActionResult> GetAll ( CancellationToken cancellationToken)
     {
-        var result =await _mediator.Send(new GetAllStudentsQuery(), cancellationToken);
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) ||
+            await _ownershipGuard.IsStudentContextAsync(User, cancellationToken) ||
+            await _ownershipGuard.IsParentContextAsync(User, cancellationToken)) return Forbid();
+        var result = await _mediator.Send(new GetAllStudentsQuery(), cancellationToken);
 
         return Ok(result);
     }
@@ -64,6 +70,7 @@ public sealed class StudentsController : ControllerBase
     [HasPermission("Students", PermissionAction.View)]
     public async Task<IActionResult> GetById(Guid id , CancellationToken cancellationToken)
         {
+            if (!await _ownershipGuard.CanAccessStudentAsync(id, User, cancellationToken)) return NotFound();
             var result = await _mediator.Send(new GetStudentByIdQuery(id), cancellationToken);
             return Ok(result);
 
@@ -75,6 +82,8 @@ public sealed class StudentsController : ControllerBase
     {
         if (!_currentUser.IsAuthenticated || !_currentBranch.HasBranch || _currentUser.UserBranchRoleId is null)
             return BadRequest(new { message = "ابتدا شعبه و نقش فعال را انتخاب کنید." });
+
+        if (!await _ownershipGuard.CanAccessStudentAsync(id, User, cancellationToken)) return NotFound();
 
         var canView = await _permissionChecker.HasPermissionAsync(
             _currentUser.UserId,
