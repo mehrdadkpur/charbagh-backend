@@ -54,7 +54,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
     [HttpGet("teacher-mine")]
     public async Task<IActionResult> GetTeacherMine(CancellationToken cancellationToken)
     {
-        if (!_currentBranch.HasBranch || !await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken))
+        if (!_currentBranch.HasBranch || !await _ownershipGuard.IsActiveTeacherContextAsync(User, cancellationToken))
             return Forbid();
 
         var practices = await _context.PracticeAssignments.AsNoTracking()
@@ -112,7 +112,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
         var assignment = session.LessonAssignment;
         var isStudentContext = await _ownershipGuard.IsStudentContextAsync(User, cancellationToken);
         var isParentContext = await _ownershipGuard.IsParentContextAsync(User, cancellationToken);
-        var isTeacherContext = await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken);
+        var isTeacherContext = await _ownershipGuard.IsActiveTeacherContextAsync(User, cancellationToken);
         var studentInBranch = assignment.Student.User.UserBranches.Any(x => x.BranchId == _currentBranch.BranchId && x.IsActive);
         var teacherInBranch = assignment.Teacher.User.UserBranches.Any(x => x.BranchId == _currentBranch.BranchId && x.IsActive);
         var parentInBranch = assignment.Student.StudentParents.Any(link => link.Parent.UserId == _currentUser.UserId && link.Parent.Status == ParentStatus.Active);
@@ -350,7 +350,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
 
         var isStudentContext = await _ownershipGuard.IsStudentContextAsync(User, cancellationToken);
         var isParentContext = await _ownershipGuard.IsParentContextAsync(User, cancellationToken);
-        var isTeacherContext = await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken);
+        var isTeacherContext = await _ownershipGuard.IsActiveTeacherContextAsync(User, cancellationToken);
         var canSubmit = assignment.Student.UserId == _currentUser.UserId && studentInBranch && isStudentContext;
         var canReview = assignment.Teacher.UserId == _currentUser.UserId && teacherInBranch && isTeacherContext;
         var canRead = (assignment.Student.UserId == _currentUser.UserId && studentInBranch && isStudentContext) ||
