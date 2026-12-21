@@ -290,6 +290,11 @@ public sealed class PracticeAssignmentsController : ControllerBase
             .Include(x => x.LessonSession)
                 .ThenInclude(x => x.LessonAssignment)
                     .ThenInclude(x => x.Student)
+                        .ThenInclude(x => x.StudentParents)
+                            .ThenInclude(x => x.Parent)
+            .Include(x => x.LessonSession)
+                .ThenInclude(x => x.LessonAssignment)
+                    .ThenInclude(x => x.Student)
                         .ThenInclude(x => x.User)
                             .ThenInclude(x => x.UserBranches)
             .Include(x => x.LessonSession)
@@ -401,9 +406,9 @@ public sealed class PracticeAssignmentsController : ControllerBase
     [HttpPatch("{id:guid}/set-normal")]
     public async Task<IActionResult> SetNormal(Guid id  , CancellationToken cancellationToken)
     {
-                if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
-var result = await _mediator.Send(new SetNormalPriorityPracticeAssignmentCommand(id), cancellationToken);
+        var result = await _mediator.Send(new SetNormalPriorityPracticeAssignmentCommand(id), cancellationToken);
         return Ok(result);
     }
 
@@ -413,7 +418,7 @@ var result = await _mediator.Send(new SetNormalPriorityPracticeAssignmentCommand
     {
                 if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
-var result = await _mediator.Send(new SetHighPriorityPracticeAssignmentCommand(id), cancellationToken);
+        var result = await _mediator.Send(new SetHighPriorityPracticeAssignmentCommand(id), cancellationToken);
         return Ok(result);
     }
 
@@ -423,7 +428,7 @@ var result = await _mediator.Send(new SetHighPriorityPracticeAssignmentCommand(i
     {
                 if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
-var result = await _mediator.Send(new SetLowPriorityPracticeAssignmentCommand(id), cancellationToken);
+        var result = await _mediator.Send(new SetLowPriorityPracticeAssignmentCommand(id), cancellationToken);
         return Ok(result);
     }
 
