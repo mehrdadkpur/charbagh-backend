@@ -337,6 +337,7 @@ public sealed class LessonAssignmentsController : ControllerBase
     [HttpGet("{id:guid}/billing-sessions")]
     public async Task<IActionResult> GetBillingSessions(Guid id, CancellationToken cancellationToken)
     {
+        if (!_currentBranch.HasBranch || await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         var assignment = await _context.LessonAssignments
             .AsNoTracking()
             .Include(x => x.LessonSessions)
@@ -423,6 +424,7 @@ public sealed class LessonAssignmentsController : ControllerBase
         [FromBody] CreateLessonBillingInvoiceRequest request,
         CancellationToken cancellationToken)
     {
+        if (!_currentBranch.HasBranch || await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (request.SessionIds is null || request.SessionIds.Count == 0 ||
             request.SessionIds.Any(x => x == Guid.Empty) ||
             request.SessionIds.Distinct().Count() != request.SessionIds.Count)
