@@ -367,9 +367,9 @@ public sealed class PracticeAssignmentsController : ControllerBase
     public async Task<IActionResult> GetAll ( CancellationToken cancellationToken)
     {
         if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
-        var result =await _mediator.Send(new GetAllPracticeAssignmentsQuery(), cancellationToken);
-
-        return Ok(result);
+        var result = await _mediator.Send(new GetAllPracticeAssignmentsQuery(), cancellationToken);
+        var branchPracticeIds = await _ownershipGuard.GetBranchPracticeIdsAsync(cancellationToken);
+        return Ok(result.Where(x => branchPracticeIds.Contains(x.Id)).ToList());
     }
 
     [HasPermission("PracticeAssignments", PermissionAction.View)]
