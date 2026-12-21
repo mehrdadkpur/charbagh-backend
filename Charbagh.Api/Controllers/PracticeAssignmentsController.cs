@@ -18,6 +18,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Charbagh.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public sealed class PracticeAssignmentsController : ControllerBase
 {
@@ -27,6 +28,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
     private readonly ICurrentBranch _currentBranch;
     private readonly IWebHostEnvironment _environment;
     private readonly IConfiguration _configuration;
+    private readonly TeacherOwnershipGuard _ownershipGuard;
 
     private const long MaxSubmissionFileSize = 25 * 1024 * 1024;
 
@@ -36,7 +38,8 @@ public sealed class PracticeAssignmentsController : ControllerBase
         ICurrentUser currentUser,
         ICurrentBranch currentBranch,
         IWebHostEnvironment environment,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        TeacherOwnershipGuard ownershipGuard)
     {
         _mediator = mediator;
         _context = context;
@@ -44,6 +47,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
         _currentBranch = currentBranch;
         _environment = environment;
         _configuration = configuration;
+        _ownershipGuard = ownershipGuard;
     }
 
     [Authorize]
@@ -352,6 +356,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create( CreatePracticeAssignmentCommand command, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessSessionAsync(command.LessonSessionId, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(command, cancellationToken);
 
         return CreatedAtAction( nameof(GetById), new { id = result.Id }, result);
@@ -361,6 +366,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll ( CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
         var result =await _mediator.Send(new GetAllPracticeAssignmentsQuery(), cancellationToken);
 
         return Ok(result);
@@ -370,6 +376,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id , CancellationToken cancellationToken)
         {
+            if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
             var result = await _mediator.Send(new GetPracticeAssignmentByIdQuery(id), cancellationToken);
             return Ok(result);
         }
@@ -378,6 +385,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
     [HttpPatch("{id:guid}/set-normal")]
     public async Task<IActionResult> SetNormal(Guid id  , CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetNormalPriorityPracticeAssignmentCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -386,6 +394,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
     [HttpPatch("{id:guid}/set-high")]
     public async Task<IActionResult> SetAbsent(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetHighPriorityPracticeAssignmentCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -394,6 +403,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
     [HttpPatch("{id:guid}/set-low")]
     public async Task<IActionResult> SetLate(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetLowPriorityPracticeAssignmentCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -407,6 +417,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
         {
             return BadRequest();
         }
+        if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
         var result =await _mediator.Send( command, cancellationToken);
         return Ok(result);
     }
