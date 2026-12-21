@@ -72,10 +72,13 @@ public sealed class PracticeAssignmentsController : ControllerBase
         if (session is null) return NotFound();
         var assignment = session.LessonAssignment;
         var isStudentContext = await _ownershipGuard.IsStudentContextAsync(User, cancellationToken);
+        var isParentContext = await _ownershipGuard.IsParentContextAsync(User, cancellationToken);
         var isTeacherContext = await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken);
         var studentInBranch = assignment.Student.User.UserBranches.Any(x => x.BranchId == _currentBranch.BranchId && x.IsActive);
         var teacherInBranch = assignment.Teacher.User.UserBranches.Any(x => x.BranchId == _currentBranch.BranchId && x.IsActive);
+        var parentInBranch = assignment.Student.StudentParents.Any(link => link.Parent.UserId == _currentUser.UserId && link.Parent.Status == ParentStatus.Active);
         var canRead = (assignment.Student.UserId == _currentUser.UserId && studentInBranch && isStudentContext) ||
+                      (parentInBranch && studentInBranch && isParentContext) ||
                       (assignment.Teacher.UserId == _currentUser.UserId && teacherInBranch && isTeacherContext);
         if (!canRead) return Forbid();
 
@@ -302,9 +305,13 @@ public sealed class PracticeAssignmentsController : ControllerBase
             return new PracticeAccessResult(null, false, false, Forbid());
 
         var isStudentContext = await _ownershipGuard.IsStudentContextAsync(User, cancellationToken);
+        var isParentContext = await _ownershipGuard.IsParentContextAsync(User, cancellationToken);
         var isTeacherContext = await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken);
         var canSubmit = assignment.Student.UserId == _currentUser.UserId && studentInBranch && isStudentContext;
         var canReview = assignment.Teacher.UserId == _currentUser.UserId && teacherInBranch && isTeacherContext;
+        var canRead = (assignment.Student.UserId == _currentUser.UserId && studentInBranch && isStudentContext) ||
+            (assignment.Student.StudentParents.Any(link => link.Parent.UserId == _currentUser.UserId && link.Parent.Status == ParentStatus.Active) && studentInBranch && isParentContext) || canReview;
+        if (!canRead) return new PracticeAccessResult(null, false, false, Forbid());
         return new PracticeAccessResult(practice, canSubmit, canReview, null);
     }
 
@@ -381,8 +388,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id , CancellationToken cancellationToken)
         {
-            if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
-        if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
+            if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
             var result = await _mediator.Send(new GetPracticeAssignmentByIdQuery(id), cancellationToken);
             return Ok(result);
         }
@@ -391,6 +397,8 @@ public sealed class PracticeAssignmentsController : ControllerBase
     [HttpPatch("{id:guid}/set-normal")]
     public async Task<IActionResult> SetNormal(Guid id  , CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetNormalPriorityPracticeAssignmentCommand(id), cancellationToken);
         return Ok(result);
@@ -401,6 +409,8 @@ public sealed class PracticeAssignmentsController : ControllerBase
     public async Task<IActionResult> SetAbsent(Guid id, CancellationToken cancellationToken)
     {
         if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
+        if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetHighPriorityPracticeAssignmentCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -409,6 +419,8 @@ public sealed class PracticeAssignmentsController : ControllerBase
     [HttpPatch("{id:guid}/set-low")]
     public async Task<IActionResult> SetLate(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetLowPriorityPracticeAssignmentCommand(id), cancellationToken);
         return Ok(result);
@@ -423,6 +435,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
         {
             return BadRequest();
         }
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
         var result =await _mediator.Send( command, cancellationToken);
         return Ok(result);
