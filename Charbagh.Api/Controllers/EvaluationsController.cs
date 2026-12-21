@@ -75,6 +75,8 @@ public sealed class EvaluationsController : ControllerBase
     public async Task<IActionResult> SetNotComplete(Guid id, CancellationToken cancellationToken)
     {
         if (!await _ownershipGuard.CanAccessEvaluationAsync(id, User, cancellationToken)) return NotFound();
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
+        if (!await _ownershipGuard.CanAccessEvaluationAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetNotCompletePracticeCompletionStatusEvaluationCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -84,6 +86,8 @@ public sealed class EvaluationsController : ControllerBase
     public async Task<IActionResult> SetPartialyComplete(Guid id, CancellationToken cancellationToken)
     {
         if (!await _ownershipGuard.CanAccessEvaluationAsync(id, User, cancellationToken)) return NotFound();
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
+        if (!await _ownershipGuard.CanAccessEvaluationAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetPartiallyCompletePracticeCompletionStatusEvaluationCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -92,6 +96,8 @@ public sealed class EvaluationsController : ControllerBase
     [HasPermission("Evaluations", PermissionAction.Update)]
     public async Task<IActionResult> SetComplete(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessEvaluationAsync(id, User, cancellationToken)) return NotFound();
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessEvaluationAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetCompletePracticeCompletionStatusEvaluationCommand(id), cancellationToken);
         return Ok(result);
