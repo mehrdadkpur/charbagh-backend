@@ -46,6 +46,7 @@ public sealed class EvaluationsController : ControllerBase
     }
 
 
+    [HasPermission("Evaluations", PermissionAction.View)]
     [HttpGet("session/{lessonSessionId:guid}")]
     public async Task<IActionResult> GetBySession(Guid lessonSessionId, CancellationToken cancellationToken)
     {
