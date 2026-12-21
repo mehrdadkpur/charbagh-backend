@@ -21,16 +21,19 @@ namespace Charbagh.Api.Controllers;
 public sealed class LessonContentsController : ControllerBase
 {
     private readonly IMediator _mediator;
+    private readonly TeacherOwnershipGuard _ownershipGuard;
 
-    public LessonContentsController(IMediator mediator)
+    public LessonContentsController(IMediator mediator, TeacherOwnershipGuard ownershipGuard)
     {
         _mediator = mediator;
+        _ownershipGuard = ownershipGuard;
     }
 
     [HttpPost]
     [HasPermission("LessonContents", PermissionAction.Create)]
     public async Task<IActionResult> Create(CreateLessonContentCommand command, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessSessionAsync(command.LessonSessionId, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(command, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
     }
@@ -39,6 +42,7 @@ public sealed class LessonContentsController : ControllerBase
     [HasPermission("LessonContents", PermissionAction.View)]
     public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
         var result = await _mediator.Send(new GetAllLessonContentsQuery(), cancellationToken);
         return Ok(result);
     }
@@ -47,6 +51,7 @@ public sealed class LessonContentsController : ControllerBase
     [HasPermission("LessonContents", PermissionAction.View)]
     public async Task<IActionResult> GetByLessonSession(Guid lessonSessionId, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessSessionAsync(lessonSessionId, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new GetLessonContentsBySessionQuery(lessonSessionId), cancellationToken);
         return Ok(result);
     }
@@ -55,6 +60,7 @@ public sealed class LessonContentsController : ControllerBase
     [HasPermission("LessonContents", PermissionAction.View)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new GetLessonContentByIdQuery(id), cancellationToken);
         return Ok(result);
     }
@@ -63,6 +69,7 @@ public sealed class LessonContentsController : ControllerBase
     [HasPermission("LessonContents", PermissionAction.Update)]
     public async Task<IActionResult> SetTeaching(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetTeachingLessonContentTypeCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -71,6 +78,7 @@ public sealed class LessonContentsController : ControllerBase
     [HasPermission("LessonContents", PermissionAction.Update)]
     public async Task<IActionResult> SetPractice(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetPracticeLessonContentTypeCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -79,6 +87,7 @@ public sealed class LessonContentsController : ControllerBase
     [HasPermission("LessonContents", PermissionAction.Update)]
     public async Task<IActionResult> SetPerformance(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetPerformanceLessonContentTypeCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -87,6 +96,7 @@ public sealed class LessonContentsController : ControllerBase
     [HasPermission("LessonContents", PermissionAction.Update)]
     public async Task<IActionResult> SetReview(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetReviewLessonContentTypeCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -98,6 +108,7 @@ public sealed class LessonContentsController : ControllerBase
         if (id != command.Id)
             return BadRequest();
 
+        if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(command, cancellationToken);
         return Ok(result);
     }
