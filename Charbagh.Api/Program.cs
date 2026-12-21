@@ -122,6 +122,7 @@ builder.Services.AddSingleton(jwtSettings);
 builder.Services.AddSingleton<IAuthorizationPolicyProvider,PermissionPolicyProvider>();
 builder.Services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
 builder.Services.AddScoped<IAuthorizationHandler,PermissionAuthorizationHandler>();
+builder.Services.AddScoped<TeacherOwnershipGuard>();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddScoped<ISmsSender>(serviceProvider =>
