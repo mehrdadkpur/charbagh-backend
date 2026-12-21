@@ -93,6 +93,24 @@ public sealed class TeacherOwnershipGuard
             .ToHashSetAsync(cancellationToken);
     }
 
+
+    public async Task<bool> IsStudentContextAsync(ClaimsPrincipal user, CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch ||
+            !Guid.TryParse(user.FindFirst("user_branch_role_id")?.Value, out var roleId))
+            return false;
+
+        return await _context.UserBranchRoles.AsNoTracking().AnyAsync(x =>
+            x.Id == roleId &&
+            x.UserBranch.UserId == _currentUser.UserId &&
+            x.UserBranch.BranchId == _currentBranch.BranchId &&
+            x.UserBranch.IsActive &&
+            x.UserBranch.Branch.IsActive &&
+            x.IsActive &&
+            x.Role.IsActive &&
+            x.Role.Name == "Student", cancellationToken);
+    }
+
     public async Task<bool> CanAccessAssignmentAsync(
         Guid assignmentId,
         ClaimsPrincipal user,
