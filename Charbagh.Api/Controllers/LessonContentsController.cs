@@ -44,7 +44,8 @@ public sealed class LessonContentsController : ControllerBase
     {
         if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
         var result = await _mediator.Send(new GetAllLessonContentsQuery(), cancellationToken);
-        return Ok(result);
+        var branchContentIds = await _ownershipGuard.GetBranchLessonContentIdsAsync(cancellationToken);
+        return Ok(result.Where(x => branchContentIds.Contains(x.Id)).ToList());
     }
 
     [HttpGet("session/{lessonSessionId:guid}")]
