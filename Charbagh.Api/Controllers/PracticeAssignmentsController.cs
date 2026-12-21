@@ -51,6 +51,43 @@ public sealed class PracticeAssignmentsController : ControllerBase
     }
 
     [Authorize]
+
+    [Authorize]
+    [HttpGet("teacher-mine")]
+    public async Task<IActionResult> GetTeacherMine(CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch || !await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken))
+            return Forbid();
+
+        var practices = await _context.PracticeAssignments.AsNoTracking()
+            .Where(x => x.LessonSession.LessonAssignment.Teacher.UserId == _currentUser.UserId &&
+                x.LessonSession.LessonAssignment.Teacher.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive) &&
+                x.LessonSession.LessonAssignment.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+            .OrderBy(x => x.DueDate)
+            .Select(x => new
+            {
+                x.Id,
+                x.LessonSessionId,
+                StudentId = x.LessonSession.LessonAssignment.StudentId,
+                StudentName = x.LessonSession.LessonAssignment.Student.User.FirstName + " " + x.LessonSession.LessonAssignment.Student.User.LastName,
+                InstrumentName = x.LessonSession.LessonAssignment.Instrument.Name,
+                SessionDate = x.LessonSession.SessionDate,
+                Title = x.BookItem.Title,
+                x.Instruction,
+                x.DueDate,
+                Priority = (int)x.Priority,
+                SubmissionStatus = (int)x.SubmissionStatus,
+                x.SubmittedAt,
+                x.TeacherFeedback,
+                x.ReviewedAt,
+                x.AttachmentOriginalName,
+                x.AttachmentSizeBytes
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(practices);
+    }
+
     [HttpGet("session/{lessonSessionId:guid}")]
     public async Task<IActionResult> GetBySession(Guid lessonSessionId, CancellationToken cancellationToken)
     {
