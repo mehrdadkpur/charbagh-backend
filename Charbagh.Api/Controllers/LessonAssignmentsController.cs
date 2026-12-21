@@ -21,6 +21,7 @@ using Charbagh.Domain.Enums;
 namespace Charbagh.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public sealed class LessonAssignmentsController : ControllerBase
 {
@@ -28,13 +29,15 @@ public sealed class LessonAssignmentsController : ControllerBase
     private readonly CharbaghDbContext _context;
     private readonly ICurrentUser _currentUser;
     private readonly ICurrentBranch _currentBranch;
+    private readonly TeacherOwnershipGuard _ownershipGuard;
 
-    public LessonAssignmentsController(IMediator mediator, CharbaghDbContext context, ICurrentUser currentUser, ICurrentBranch currentBranch)
+    public LessonAssignmentsController(IMediator mediator, CharbaghDbContext context, ICurrentUser currentUser, ICurrentBranch currentBranch, TeacherOwnershipGuard ownershipGuard)
     {
         _mediator = mediator;
         _context = context;
         _currentUser = currentUser;
         _currentBranch = currentBranch;
+        _ownershipGuard = ownershipGuard;
     }
 
     [Authorize]
@@ -203,6 +206,7 @@ public sealed class LessonAssignmentsController : ControllerBase
     }
 
     [Authorize]
+    [HasPermission("LessonAssignments", PermissionAction.View)]
     [HttpGet("teacher-pending")]
     public async Task<IActionResult> GetTeacherPending(CancellationToken cancellationToken)
     {
@@ -663,28 +667,35 @@ public sealed class LessonAssignmentsController : ControllerBase
         return Ok(assignments);
     }
 
+    [HasPermission("LessonAssignments", PermissionAction.View)]
     [HttpGet]
     public async Task<IActionResult> GetAll ( CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
         var result =await _mediator.Send(new GetAllLessonAssignmentsQuery(), cancellationToken);
 
         return Ok(result);
     }
 
+    [HasPermission("LessonAssignments", PermissionAction.View)]
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> GetById(Guid id , CancellationToken cancellationToken)
         {
+            if (!await _ownershipGuard.CanAccessAssignmentAsync(id, User, cancellationToken)) return NotFound();
             var result = await _mediator.Send(new GetLessonAssignmentByIdQuery(id), cancellationToken);
             return Ok(result);
         }
 
+    [HasPermission("LessonAssignments", PermissionAction.View)]
     [HttpGet("studentId/{id:guid}")]
     public async Task<IActionResult> GetByStudentId(Guid id, CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
         var result = await _mediator.Send(new GetLessonAssignmentByStudentIdQuery(id), cancellationToken);
         return Ok(result);
     }
 
+    [HasPermission("LessonAssignments", PermissionAction.Update)]
     [HttpPatch("{id:guid}/complete")]
     public async Task<IActionResult> Complete(Guid id , DateOnly EndDate , CancellationToken cancellationToken)
     {
@@ -692,6 +703,7 @@ public sealed class LessonAssignmentsController : ControllerBase
         return Ok(result);
     }
 
+    [HasPermission("LessonAssignments", PermissionAction.Update)]
     [HttpPatch("{id:guid}/suspend")]
     public async Task<IActionResult> Suspend(Guid id, CancellationToken cancellationToken)
     {
@@ -699,6 +711,7 @@ public sealed class LessonAssignmentsController : ControllerBase
         return Ok(result);
     }
 
+    [HasPermission("LessonAssignments", PermissionAction.Update)]
     [HttpPatch("{id:guid}/resume")]
     public async Task<IActionResult> Resume(Guid id, CancellationToken cancellationToken)
     {
@@ -706,6 +719,7 @@ public sealed class LessonAssignmentsController : ControllerBase
         return Ok(result);
     }
 
+    [HasPermission("LessonAssignments", PermissionAction.Update)]
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id,UpdateLessonAssignmentCommand command, CancellationToken cancellationToken)
     {
