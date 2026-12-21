@@ -17,12 +17,14 @@ public sealed class TeacherAvailabilityController : ControllerBase
     private readonly CharbaghDbContext _context;
     private readonly ICurrentUser _currentUser;
     private readonly ICurrentBranch _currentBranch;
+    private readonly TeacherOwnershipGuard _ownershipGuard;
 
-    public TeacherAvailabilityController(CharbaghDbContext context, ICurrentUser currentUser, ICurrentBranch currentBranch)
+    public TeacherAvailabilityController(CharbaghDbContext context, ICurrentUser currentUser, ICurrentBranch currentBranch, TeacherOwnershipGuard ownershipGuard)
     {
         _context = context;
         _currentUser = currentUser;
         _currentBranch = currentBranch;
+        _ownershipGuard = ownershipGuard;
     }
 
     [HttpGet("classrooms")]
@@ -70,6 +72,7 @@ public sealed class TeacherAvailabilityController : ControllerBase
         if (start.Date != end.Date || (end - start).TotalMinutes < 30 || (end - start).TotalMinutes > 180)
             return BadRequest(new { message = "هر بازه باید در یک روز و بین ۳۰ تا ۱۸۰ دقیقه باشد." });
 
+        if (!await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
         var teacherId = await GetCurrentTeacherIdAsync(cancellationToken);
         if (!teacherId.HasValue) return Forbid();
         await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
@@ -112,6 +115,7 @@ public sealed class TeacherAvailabilityController : ControllerBase
     [HttpPost("{id:guid}/deactivate")]
     public async Task<IActionResult> Deactivate(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
         var teacherId = await GetCurrentTeacherIdAsync(cancellationToken);
         if (!teacherId.HasValue) return Forbid();
         var slot = await _context.TeacherAvailabilitySlots.FirstOrDefaultAsync(x =>
