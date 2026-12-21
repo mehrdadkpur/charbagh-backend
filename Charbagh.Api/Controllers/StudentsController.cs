@@ -62,8 +62,8 @@ public sealed class StudentsController : ControllerBase
             await _ownershipGuard.IsStudentContextAsync(User, cancellationToken) ||
             await _ownershipGuard.IsParentContextAsync(User, cancellationToken)) return Forbid();
         var result = await _mediator.Send(new GetAllStudentsQuery(), cancellationToken);
-
-        return Ok(result);
+        var branchStudentIds = await _ownershipGuard.GetBranchStudentIdsAsync(cancellationToken);
+        return Ok(result.Where(x => branchStudentIds.Contains(x.Id)).ToList());
     }
 
     [HttpGet("{id:guid}")]
