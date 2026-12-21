@@ -189,7 +189,7 @@ public sealed class TeacherOwnershipGuard
 
         if (await IsParentContextAsync(user, cancellationToken))
             return await _context.StudentParents.AsNoTracking().AnyAsync(x =>
-                x.StudentId == studentId && x.Parent.UserId == _currentUser.UserId, cancellationToken);
+                x.StudentId == studentId && x.Parent.UserId == _currentUser.UserId && x.Parent.Status == ParentStatus.Active, cancellationToken);
 
         return true;
     }
@@ -203,7 +203,7 @@ public sealed class TeacherOwnershipGuard
         if (relation is null) return false;
 
         if (await IsParentContextAsync(user, cancellationToken))
-            return relation.ParentUserId == _currentUser.UserId;
+            return relation.ParentUserId == _currentUser.UserId && await _context.StudentParents.AsNoTracking().AnyAsync(x => x.Id == relationId && x.Parent.Status == ParentStatus.Active, cancellationToken);
 
         return await CanAccessStudentAsync(relation.StudentId, user, cancellationToken);
     }
@@ -218,6 +218,9 @@ public sealed class TeacherOwnershipGuard
 
         if (await IsParentContextAsync(user, cancellationToken))
             return parentUserId.Value == _currentUser.UserId;
+
+        if (await IsStudentContextAsync(user, cancellationToken))
+            return await _context.StudentParents.AsNoTracking().AnyAsync(x => x.ParentId == parentId && x.Student.UserId == _currentUser.UserId, cancellationToken);
 
         if (await IsTeacherContextAsync(user, cancellationToken))
             return await _context.StudentParents.AsNoTracking().AnyAsync(x =>
