@@ -224,9 +224,6 @@ public sealed class AttendancesController : ControllerBase
     public async Task<IActionResult> SetPresent(Guid id, CancellationToken cancellationToken)
     {
         if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
-        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
-        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
-        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await IsAttendanceInActiveBranch(id, cancellationToken) ||
             await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken) ||
             !await _ownershipGuard.CanAccessAttendanceAsync(id, User, cancellationToken))
@@ -242,6 +239,7 @@ public sealed class AttendancesController : ControllerBase
         if (!await IsAttendanceInActiveBranch(id, cancellationToken) ||
             !await _ownershipGuard.CanAccessAttendanceAsync(id, User, cancellationToken))
             return NotFound();
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         var result = await _mediator.Send(new SetAbsentAttendanceCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -253,6 +251,7 @@ public sealed class AttendancesController : ControllerBase
         if (!await IsAttendanceInActiveBranch(id, cancellationToken) ||
             !await _ownershipGuard.CanAccessAttendanceAsync(id, User, cancellationToken))
             return NotFound();
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         var result = await _mediator.Send(new SetLateAttendanceCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -264,6 +263,7 @@ public sealed class AttendancesController : ControllerBase
         if (!await IsAttendanceInActiveBranch(id, cancellationToken) ||
             !await _ownershipGuard.CanAccessAttendanceAsync(id, User, cancellationToken))
             return NotFound();
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         var result = await _mediator.Send(new SetExcuseAttendanceCommand(id), cancellationToken);
         return Ok(result);
     }
