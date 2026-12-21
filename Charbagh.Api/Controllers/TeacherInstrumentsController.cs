@@ -38,6 +38,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
         CreateTeacherInstrumentCommand command,
         CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessTeacherAsync(command.TeacherId, cancellationToken)) return NotFound();
         var result = await _sender.Send(
             command,
             cancellationToken);
