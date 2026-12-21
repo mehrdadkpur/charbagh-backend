@@ -71,10 +71,12 @@ public sealed class PracticeAssignmentsController : ControllerBase
 
         if (session is null) return NotFound();
         var assignment = session.LessonAssignment;
+        var isStudentContext = await _ownershipGuard.IsStudentContextAsync(User, cancellationToken);
+        var isTeacherContext = await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken);
         var studentInBranch = assignment.Student.User.UserBranches.Any(x => x.BranchId == _currentBranch.BranchId && x.IsActive);
         var teacherInBranch = assignment.Teacher.User.UserBranches.Any(x => x.BranchId == _currentBranch.BranchId && x.IsActive);
-        var canRead = (assignment.Student.UserId == _currentUser.UserId && studentInBranch) ||
-                      (assignment.Teacher.UserId == _currentUser.UserId && teacherInBranch);
+        var canRead = (assignment.Student.UserId == _currentUser.UserId && studentInBranch && isStudentContext) ||
+                      (assignment.Teacher.UserId == _currentUser.UserId && teacherInBranch && isTeacherContext);
         if (!canRead) return Forbid();
 
         var practices = await _context.PracticeAssignments
@@ -299,8 +301,10 @@ public sealed class PracticeAssignmentsController : ControllerBase
         if (!studentInBranch && !teacherInBranch)
             return new PracticeAccessResult(null, false, false, Forbid());
 
-        var canSubmit = assignment.Student.UserId == _currentUser.UserId && studentInBranch;
-        var canReview = assignment.Teacher.UserId == _currentUser.UserId && teacherInBranch;
+        var isStudentContext = await _ownershipGuard.IsStudentContextAsync(User, cancellationToken);
+        var isTeacherContext = await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken);
+        var canSubmit = assignment.Student.UserId == _currentUser.UserId && studentInBranch && isStudentContext;
+        var canReview = assignment.Teacher.UserId == _currentUser.UserId && teacherInBranch && isTeacherContext;
         return new PracticeAccessResult(practice, canSubmit, canReview, null);
     }
 
