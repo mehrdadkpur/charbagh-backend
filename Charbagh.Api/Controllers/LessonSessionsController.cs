@@ -44,7 +44,7 @@ public sealed class LessonSessionsController : ControllerBase
     [HttpGet("teacher-mine")]
     public async Task<IActionResult> GetTeacherMine(CancellationToken cancellationToken)
     {
-        if (!_currentBranch.HasBranch || !await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken))
+        if (!_currentBranch.HasBranch || !await _ownershipGuard.IsActiveTeacherContextAsync(User, cancellationToken))
             return Forbid();
 
         var sessions = await _context.LessonSessions.AsNoTracking()
