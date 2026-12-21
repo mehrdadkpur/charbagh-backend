@@ -35,6 +35,7 @@ public sealed class EvaluationsController : ControllerBase
     [HasPermission("Evaluations", PermissionAction.Create)]
     public async Task<IActionResult> Create(CreateEvaluationCommand command, CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessSessionAsync(command.LessonSessionId, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(command with { EvaluatedByUserId = _currentUser.UserId }, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
@@ -44,7 +45,7 @@ public sealed class EvaluationsController : ControllerBase
     [HasPermission("Evaluations", PermissionAction.View)]
     public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
     {
-        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         var result = await _mediator.Send(new GetAllEvaluationsQuery(), cancellationToken);
         var branchEvaluationIds = await _ownershipGuard.GetBranchEvaluationIdsAsync(cancellationToken);
         return Ok(result.Where(x => branchEvaluationIds.Contains(x.Id)).ToList());
@@ -63,6 +64,7 @@ public sealed class EvaluationsController : ControllerBase
     [HasPermission("Evaluations", PermissionAction.Update)]
     public async Task<IActionResult> SetNotAssigned(Guid id, CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessEvaluationAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetNotAssignedPracticeCompletionStatusEvaluationCommand(id), cancellationToken);
         return Ok(result);
@@ -102,6 +104,7 @@ public sealed class EvaluationsController : ControllerBase
         if (id != command.Id)
             return BadRequest();
 
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessEvaluationAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(command, cancellationToken);
         return Ok(result);
