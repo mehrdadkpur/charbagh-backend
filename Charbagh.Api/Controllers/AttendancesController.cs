@@ -30,19 +30,22 @@ public sealed class AttendancesController : ControllerBase
     private readonly ICurrentUser _currentUser;
     private readonly ICurrentBranch _currentBranch;
     private readonly IPermissionChecker _permissionChecker;
+    private readonly TeacherOwnershipGuard _ownershipGuard;
 
     public AttendancesController(
         IMediator mediator,
         CharbaghDbContext context,
         ICurrentUser currentUser,
         ICurrentBranch currentBranch,
-        IPermissionChecker permissionChecker)
+        IPermissionChecker permissionChecker,
+        TeacherOwnershipGuard ownershipGuard)
     {
         _mediator = mediator;
         _context = context;
         _currentUser = currentUser;
         _currentBranch = currentBranch;
         _permissionChecker = permissionChecker;
+        _ownershipGuard = ownershipGuard;
     }
 
     [HttpPost]
@@ -51,6 +54,7 @@ public sealed class AttendancesController : ControllerBase
     {
         if (!_currentBranch.HasBranch || !_currentUser.IsAuthenticated)
             return BadRequest(new { message = "شعبه یا کاربر فعال مشخص نیست." });
+        if (!await _ownershipGuard.CanAccessSessionAsync(command.LessonSessionId, User, cancellationToken)) return NotFound();
 
         var sessionInBranch = await _context.LessonSessions
             .AnyAsync(x => x.Id == command.LessonSessionId &&
@@ -71,6 +75,7 @@ public sealed class AttendancesController : ControllerBase
     {
         if (!_currentBranch.HasBranch)
             return BadRequest(new { message = "ابتدا شعبه فعال را انتخاب کنید." });
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
 
         var result = await _context.Attendances.AsNoTracking()
             .Where(x => x.LessonSession.LessonAssignment.Student.User.UserBranches.Any(branch =>
@@ -89,7 +94,8 @@ public sealed class AttendancesController : ControllerBase
     [HasPermission("Attendance", PermissionAction.View)]
     public async Task<IActionResult> GetByLessonSession(Guid lessonSessionId, CancellationToken cancellationToken)
     {
-        if (!await IsAttendanceSessionInActiveBranch(lessonSessionId, cancellationToken))
+        if (!await IsAttendanceSessionInActiveBranch(lessonSessionId, cancellationToken) ||
+            !await _ownershipGuard.CanAccessSessionAsync(lessonSessionId, User, cancellationToken))
             return NotFound();
         var result = await _mediator.Send(new GetAttendanceByLessonSessionQuery(lessonSessionId), cancellationToken);
         return result is null ? NotFound() : Ok(result);
@@ -103,7 +109,8 @@ public sealed class AttendancesController : ControllerBase
             .Where(x => x.Id == id)
             .Select(x => (Guid?)x.LessonSessionId)
             .FirstOrDefaultAsync(cancellationToken);
-        if (lessonSessionId is null || !await IsAttendanceSessionInActiveBranch(lessonSessionId.Value, cancellationToken))
+        if (lessonSessionId is null || !await IsAttendanceSessionInActiveBranch(lessonSessionId.Value, cancellationToken) ||
+            !await _ownershipGuard.CanAccessSessionAsync(lessonSessionId.Value, User, cancellationToken))
             return NotFound();
         var result = await _mediator.Send(new GetAttendanceByIdQuery(id), cancellationToken);
         return result is null ? NotFound() : Ok(result);
@@ -120,6 +127,7 @@ public sealed class AttendancesController : ControllerBase
 
         if (!_currentBranch.HasBranch || _currentUser.UserBranchRoleId is null)
             return BadRequest(new { message = "ابتدا شعبه و نقش فعال را انتخاب کنید." });
+        if (!await _ownershipGuard.CanAccessSessionAsync(lessonSessionId, User, cancellationToken)) return NotFound();
 
         var canCreate = await _permissionChecker.HasPermissionAsync(
             _currentUser.UserId, _currentBranch.BranchId, "Attendance",
@@ -213,7 +221,8 @@ public sealed class AttendancesController : ControllerBase
     [HasPermission("Attendance", PermissionAction.Update)]
     public async Task<IActionResult> SetPresent(Guid id, CancellationToken cancellationToken)
     {
-        if (!await IsAttendanceInActiveBranch(id, cancellationToken))
+        if (!await IsAttendanceInActiveBranch(id, cancellationToken) ||
+            !await _ownershipGuard.CanAccessAttendanceAsync(id, User, cancellationToken))
             return NotFound();
         var result = await _mediator.Send(new SetPresentAttendanceCommand(id), cancellationToken);
         return Ok(result);
@@ -223,7 +232,8 @@ public sealed class AttendancesController : ControllerBase
     [HasPermission("Attendance", PermissionAction.Update)]
     public async Task<IActionResult> SetAbsent(Guid id, CancellationToken cancellationToken)
     {
-        if (!await IsAttendanceInActiveBranch(id, cancellationToken))
+        if (!await IsAttendanceInActiveBranch(id, cancellationToken) ||
+            !await _ownershipGuard.CanAccessAttendanceAsync(id, User, cancellationToken))
             return NotFound();
         var result = await _mediator.Send(new SetAbsentAttendanceCommand(id), cancellationToken);
         return Ok(result);
