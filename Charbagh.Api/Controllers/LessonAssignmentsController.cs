@@ -213,7 +213,7 @@ public sealed class LessonAssignmentsController : ControllerBase
     [HttpGet("teacher-mine")]
     public async Task<IActionResult> GetTeacherMine(CancellationToken cancellationToken)
     {
-        if (!_currentBranch.HasBranch || !await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken))
+        if (!_currentBranch.HasBranch || !await _ownershipGuard.IsActiveTeacherContextAsync(User, cancellationToken))
             return Forbid();
 
         var assignments = await _context.LessonAssignments.AsNoTracking()
@@ -243,7 +243,7 @@ public sealed class LessonAssignmentsController : ControllerBase
     [HttpGet("teacher-pending")]
     public async Task<IActionResult> GetTeacherPending(CancellationToken cancellationToken)
     {
-        if (!_currentBranch.HasBranch || !await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
+        if (!_currentBranch.HasBranch || !await _ownershipGuard.IsActiveTeacherContextAsync(User, cancellationToken)) return Forbid();
         var assignments = await _context.LessonAssignments.AsNoTracking()
             .Where(x => x.Teacher.UserId == _currentUser.UserId &&
                 x.Status == LessonAssignmentStatus.PendingTeacherApproval &&
@@ -276,7 +276,7 @@ public sealed class LessonAssignmentsController : ControllerBase
     [HttpPatch("{id:guid}/teacher-approve")]
     public async Task<IActionResult> TeacherApprove(Guid id, CancellationToken cancellationToken)
     {
-        if (!_currentBranch.HasBranch || !await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
+        if (!_currentBranch.HasBranch || !await _ownershipGuard.IsActiveTeacherContextAsync(User, cancellationToken)) return Forbid();
         var assignment = await _context.LessonAssignments
             .Include(x => x.Teacher).ThenInclude(x => x.User)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
