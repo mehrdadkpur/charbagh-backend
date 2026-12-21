@@ -48,7 +48,7 @@ public sealed class TeacherAvailabilityController : ControllerBase
     public async Task<IActionResult> GetMine([FromQuery] DateTime? fromUtc, [FromQuery] DateTime? toUtc, CancellationToken cancellationToken)
     {
         if (!_currentBranch.HasBranch) return Forbid();
-        var isTeacherContext = await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken);
+        var isTeacherContext = await _ownershipGuard.IsActiveTeacherContextAsync(User, cancellationToken);
         var isEducationManager = await IsEducationManagerAsync(cancellationToken);
         var teacherId = isTeacherContext ? await GetCurrentTeacherIdAsync(cancellationToken) : null;
         if ((!teacherId.HasValue || !isTeacherContext) && !isEducationManager) return Forbid();
