@@ -83,9 +83,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
         Guid teacherId,
         CancellationToken cancellationToken)
     {
-        if (!await _ownershipGuard.CanAccessTeacherAsync(teacherId, cancellationToken)) return NotFound();
-        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) &&
-            !await _ownershipGuard.CanAccessTeacherAsync(teacherId, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanAccessTeacherAsync(teacherId, User, cancellationToken)) return NotFound();
         var result = await _sender.Send(
             new GetTeacherInstrumentsByTeacherIdQuery(teacherId),
             cancellationToken);
