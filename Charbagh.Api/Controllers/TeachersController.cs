@@ -23,11 +23,53 @@ public sealed class TeachersController : ControllerBase
 {
     private readonly IMediator _mediator;
     private readonly TeacherOwnershipGuard _ownershipGuard;
+    private readonly CharbaghDbContext _context;
+    private readonly ICurrentUser _currentUser;
+    private readonly ICurrentBranch _currentBranch;
 
-    public TeachersController(IMediator mediator, TeacherOwnershipGuard ownershipGuard)
+    public TeachersController(IMediator mediator, TeacherOwnershipGuard ownershipGuard, CharbaghDbContext context, ICurrentUser currentUser, ICurrentBranch currentBranch)
     {
         _mediator = mediator;
         _ownershipGuard = ownershipGuard;
+        _context = context;
+        _currentUser = currentUser;
+        _currentBranch = currentBranch;
+    }
+
+
+    [Authorize]
+    [HttpGet("mine")]
+    public async Task<IActionResult> GetMine(CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch || !await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken))
+            return Forbid();
+
+        var profile = await _context.Teachers.AsNoTracking()
+            .Where(x => x.UserId == _currentUser.UserId &&
+                x.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+            .Select(x => new
+            {
+                x.Id,
+                x.PersonnelCode,
+                x.EmploymentDate,
+                Education = (int?)x.Education,
+                x.ExperienceYears,
+                x.Biography,
+                Status = (int)x.Status,
+                FirstName = x.User.FirstName,
+                LastName = x.User.LastName,
+                Instruments = x.TeacherInstruments.Where(i => i.IsActive)
+                    .Select(i => new
+                    {
+                        i.InstrumentId,
+                        InstrumentName = i.Instrument.Name,
+                        TeachingLevel = (int)i.TeachingLevel,
+                        i.StartTeachingDate
+                    }).ToList()
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return profile is null ? NotFound() : Ok(profile);
     }
 
     [HttpPost]
