@@ -109,6 +109,7 @@ public sealed class TeachersController : ControllerBase
     [HasPermission("Teachers", PermissionAction.Manage)]
     public async Task<IActionResult> Activate(Guid id , CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessTeacherAsync(id, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new ActivateTeacherCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -117,6 +118,7 @@ public sealed class TeachersController : ControllerBase
     [HasPermission("Teachers", PermissionAction.Manage)]
     public async Task<IActionResult> Suspend(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessTeacherAsync(id, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SuspendTeacherCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -125,6 +127,7 @@ public sealed class TeachersController : ControllerBase
     [HasPermission("Teachers", PermissionAction.Manage)]
     public async Task<IActionResult> Block(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessTeacherAsync(id, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new BlockTeacherCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -133,6 +136,7 @@ public sealed class TeachersController : ControllerBase
     [HasPermission("Teachers", PermissionAction.Manage)]
     public async Task<IActionResult> Unblock(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessTeacherAsync(id, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new UnblockTeacherCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -145,6 +149,7 @@ public sealed class TeachersController : ControllerBase
         {
             return BadRequest();
         }
+        if (!await _ownershipGuard.CanAccessTeacherAsync(id, cancellationToken)) return NotFound();
         var result =await _mediator.Send( command, cancellationToken);
         return Ok(result);
     }
