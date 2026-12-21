@@ -111,6 +111,87 @@ public sealed class TeacherOwnershipGuard
             x.Role.Name == "Student", cancellationToken);
     }
 
+
+    public async Task<bool> IsParentContextAsync(ClaimsPrincipal user, CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch ||
+            !Guid.TryParse(user.FindFirst("user_branch_role_id")?.Value, out var roleId))
+            return false;
+
+        return await _context.UserBranchRoles.AsNoTracking().AnyAsync(x =>
+            x.Id == roleId &&
+            x.UserBranch.UserId == _currentUser.UserId &&
+            x.UserBranch.BranchId == _currentBranch.BranchId &&
+            x.UserBranch.IsActive &&
+            x.UserBranch.Branch.IsActive &&
+            x.IsActive &&
+            x.Role.IsActive &&
+            x.Role.Name == "Parent", cancellationToken);
+    }
+
+    public async Task<bool> CanAccessStudentAsync(Guid studentId, ClaimsPrincipal user, CancellationToken cancellationToken)
+    {
+        if (!_currentUser.IsAuthenticated || !_currentBranch.HasBranch) return false;
+        var student = await _context.Students.AsNoTracking()
+            .Where(x => x.Id == studentId &&
+                x.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+            .Select(x => new { x.Id, x.UserId })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (student is null) return false;
+
+        if (await IsTeacherContextAsync(user, cancellationToken))
+            return await _context.LessonAssignments.AsNoTracking().AnyAsync(x =>
+                x.StudentId == studentId && x.Teacher.UserId == _currentUser.UserId &&
+                x.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive),
+                cancellationToken);
+
+        if (await IsStudentContextAsync(user, cancellationToken))
+            return student.UserId == _currentUser.UserId;
+
+        if (await IsParentContextAsync(user, cancellationToken))
+            return await _context.StudentParents.AsNoTracking().AnyAsync(x =>
+                x.StudentId == studentId && x.Parent.UserId == _currentUser.UserId, cancellationToken);
+
+        return true;
+    }
+
+    public async Task<bool> CanAccessStudentParentAsync(Guid relationId, ClaimsPrincipal user, CancellationToken cancellationToken)
+    {
+        var relation = await _context.StudentParents.AsNoTracking()
+            .Where(x => x.Id == relationId)
+            .Select(x => new { x.StudentId, ParentUserId = x.Parent.UserId })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (relation is null) return false;
+
+        if (await IsParentContextAsync(user, cancellationToken))
+            return relation.ParentUserId == _currentUser.UserId;
+
+        return await CanAccessStudentAsync(relation.StudentId, user, cancellationToken);
+    }
+
+    public async Task<bool> CanAccessParentRelationsAsync(Guid parentId, ClaimsPrincipal user, CancellationToken cancellationToken)
+    {
+        var parentUserId = await _context.Parents.AsNoTracking()
+            .Where(x => x.Id == parentId)
+            .Select(x => (Guid?)x.UserId)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (!parentUserId.HasValue) return false;
+
+        if (await IsParentContextAsync(user, cancellationToken))
+            return parentUserId.Value == _currentUser.UserId;
+
+        if (await IsTeacherContextAsync(user, cancellationToken))
+            return await _context.StudentParents.AsNoTracking().AnyAsync(x =>
+                x.ParentId == parentId &&
+                _context.LessonAssignments.Any(a => a.StudentId == x.StudentId && a.Teacher.UserId == _currentUser.UserId &&
+                    a.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive)),
+                cancellationToken);
+
+        return _currentBranch.HasBranch && await _context.Parents.AsNoTracking().AnyAsync(x =>
+            x.Id == parentId && x.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive),
+            cancellationToken);
+    }
+
     public async Task<bool> CanAccessAssignmentAsync(
         Guid assignmentId,
         ClaimsPrincipal user,
