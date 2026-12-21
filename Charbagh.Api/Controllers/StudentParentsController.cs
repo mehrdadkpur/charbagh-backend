@@ -19,10 +19,12 @@ namespace Charbagh.Api.Controllers;
 public sealed class StudentParentsController : ControllerBase
 {
     private readonly IMediator _mediator;
+    private readonly TeacherOwnershipGuard _ownershipGuard;
 
-    public StudentParentsController(IMediator mediator)
+    public StudentParentsController(IMediator mediator, TeacherOwnershipGuard ownershipGuard)
     {
         _mediator = mediator;
+        _ownershipGuard = ownershipGuard;
     }
 
     [HttpPost]
@@ -58,6 +60,7 @@ public sealed class StudentParentsController : ControllerBase
     [HasPermission("StudentParents", PermissionAction.View)]
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessStudentParentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new GetStudentParentByIdQuery(id), cancellationToken);
         return Ok(result);
     }
@@ -66,6 +69,7 @@ public sealed class StudentParentsController : ControllerBase
     [HasPermission("StudentParents", PermissionAction.View)]
     public async Task<IActionResult> GetByParentId(Guid parentId, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessParentRelationsAsync(parentId, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new GetStudentParentByParentIdQuery(parentId), cancellationToken);
         return Ok(result);
     }
@@ -74,6 +78,7 @@ public sealed class StudentParentsController : ControllerBase
     [HasPermission("StudentParents", PermissionAction.View)]
     public async Task<IActionResult> GetByStudentId(Guid studentId, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessStudentAsync(studentId, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new GetStudentParentByStudentIdQuery(studentId), cancellationToken);
         return Ok(result);
     }
@@ -84,6 +89,7 @@ public sealed class StudentParentsController : ControllerBase
     {
         if (id != command.Id)
             return BadRequest();
+        if (!await _ownershipGuard.CanAccessStudentParentAsync(id, User, cancellationToken)) return NotFound();
 
         try
         {
@@ -105,6 +111,7 @@ public sealed class StudentParentsController : ControllerBase
     [HasPermission("StudentParents", PermissionAction.Delete)]
     public async Task<IActionResult> RemoveStudentParent(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessStudentParentAsync(id, User, cancellationToken)) return NotFound();
         await _mediator.Send(new RemoveStudentParentCommand(id), cancellationToken);
         return NoContent();
     }
