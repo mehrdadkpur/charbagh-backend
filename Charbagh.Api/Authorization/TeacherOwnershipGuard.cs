@@ -43,6 +43,37 @@ public sealed class TeacherOwnershipGuard
     }
 
 
+
+    public async Task<HashSet<Guid>> GetBranchStudentIdsAsync(CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch) return [];
+        return await _context.Students.AsNoTracking()
+            .Where(x => x.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+            .Select(x => x.Id).ToHashSetAsync(cancellationToken);
+    }
+
+    public async Task<HashSet<Guid>> GetBranchTeacherIdsAsync(CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch) return [];
+        return await _context.Teachers.AsNoTracking()
+            .Where(x => x.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+            .Select(x => x.Id).ToHashSetAsync(cancellationToken);
+    }
+
+    public async Task<bool> CanAccessTeacherAsync(Guid teacherId, CancellationToken cancellationToken)
+    {
+        return _currentBranch.HasBranch && await _context.Teachers.AsNoTracking().AnyAsync(x =>
+            x.Id == teacherId && x.User.UserBranches.Any(b =>
+                b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive), cancellationToken);
+    }
+
+    public async Task<bool> CanAccessTeacherInstrumentAsync(Guid teacherInstrumentId, CancellationToken cancellationToken)
+    {
+        return _currentBranch.HasBranch && await _context.TeacherInstruments.AsNoTracking().AnyAsync(x =>
+            x.Id == teacherInstrumentId && x.Teacher.User.UserBranches.Any(b =>
+                b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive), cancellationToken);
+    }
+
     public async Task<HashSet<Guid>> GetBranchAssignmentIdsAsync(CancellationToken cancellationToken)
     {
         if (!_currentBranch.HasBranch) return [];
