@@ -71,6 +71,22 @@ public sealed class StudentsController : ControllerBase
     public async Task<IActionResult> GetById(Guid id , CancellationToken cancellationToken)
         {
             if (!await _ownershipGuard.CanAccessStudentAsync(id, User, cancellationToken)) return NotFound();
+            if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken))
+            {
+                var teacherView = await _context.Students.AsNoTracking()
+                    .Where(x => x.Id == id && x.User.UserBranches.Any(b =>
+                        b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+                    .Select(x => new
+                    {
+                        x.Id,
+                        x.StudentCode,
+                        x.User.FirstName,
+                        x.User.LastName,
+                        x.User.ProfileImageUrl
+                    })
+                    .FirstOrDefaultAsync(cancellationToken);
+                return teacherView is null ? NotFound() : Ok(teacherView);
+            }
             var result = await _mediator.Send(new GetStudentByIdQuery(id), cancellationToken);
             return Ok(result);
 
