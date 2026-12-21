@@ -96,7 +96,6 @@ public sealed class AttendancesController : ControllerBase
     public async Task<IActionResult> GetByLessonSession(Guid lessonSessionId, CancellationToken cancellationToken)
     {
         if (!await IsAttendanceSessionInActiveBranch(lessonSessionId, cancellationToken) ||
-            await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken) ||
             !await _ownershipGuard.CanAccessSessionAsync(lessonSessionId, User, cancellationToken))
             return NotFound();
         var result = await _mediator.Send(new GetAttendanceByLessonSessionQuery(lessonSessionId), cancellationToken);
@@ -129,6 +128,7 @@ public sealed class AttendancesController : ControllerBase
 
         if (!_currentBranch.HasBranch || _currentUser.UserBranchRoleId is null)
             return BadRequest(new { message = "ابتدا شعبه و نقش فعال را انتخاب کنید." });
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessSessionAsync(lessonSessionId, User, cancellationToken)) return NotFound();
 
         var canCreate = await _permissionChecker.HasPermissionAsync(
@@ -223,6 +223,10 @@ public sealed class AttendancesController : ControllerBase
     [HasPermission("Attendance", PermissionAction.Update)]
     public async Task<IActionResult> SetPresent(Guid id, CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await IsAttendanceInActiveBranch(id, cancellationToken) ||
             await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken) ||
             !await _ownershipGuard.CanAccessAttendanceAsync(id, User, cancellationToken))
