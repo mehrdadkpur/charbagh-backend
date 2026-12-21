@@ -192,6 +192,7 @@ public sealed class LessonSessionsController : ControllerBase
         var session = await _context.LessonSessions.Include(x => x.LessonAssignment)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (session is null) return NotFound();
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessAssignmentAsync(session.LessonAssignmentId, User, cancellationToken)) return NotFound();
         var isUnstartedFirstSession = session.LessonAssignment.Status == LessonAssignmentStatus.AwaitingFirstSession;
         var result = await _mediator.Send(new TeacherAbsentLessonSessionCommand(id), cancellationToken);
