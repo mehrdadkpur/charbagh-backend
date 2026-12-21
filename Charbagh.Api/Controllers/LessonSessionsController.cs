@@ -1,4 +1,5 @@
 using Charbagh.Domain.Enums;
+using Charbagh.Application.Abstractions.Security;
 using Charbagh.Api.Authorization;
 ﻿using MediatR;
 using System.Data;
@@ -26,12 +27,56 @@ public sealed class LessonSessionsController : ControllerBase
     private readonly IMediator _mediator;
     private readonly CharbaghDbContext _context;
     private readonly TeacherOwnershipGuard _ownershipGuard;
+    private readonly ICurrentUser _currentUser;
+    private readonly ICurrentBranch _currentBranch;
 
-    public LessonSessionsController(IMediator mediator, CharbaghDbContext context, TeacherOwnershipGuard ownershipGuard)
+    public LessonSessionsController(IMediator mediator, CharbaghDbContext context, TeacherOwnershipGuard ownershipGuard, ICurrentUser currentUser, ICurrentBranch currentBranch)
     {
         _mediator = mediator;
         _context = context;
         _ownershipGuard = ownershipGuard;
+        _currentUser = currentUser;
+        _currentBranch = currentBranch;
+    }
+
+
+    [Authorize]
+    [HttpGet("teacher-mine")]
+    public async Task<IActionResult> GetTeacherMine(CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch || !await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken))
+            return Forbid();
+
+        var sessions = await _context.LessonSessions.AsNoTracking()
+            .Where(x => x.LessonAssignment.Teacher.UserId == _currentUser.UserId &&
+                x.LessonAssignment.Teacher.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive) &&
+                x.LessonAssignment.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+            .OrderBy(x => x.SessionDate).ThenBy(x => x.StartTime)
+            .Select(x => new
+            {
+                x.Id,
+                x.LessonAssignmentId,
+                x.SessionDate,
+                x.StartTime,
+                x.EndTime,
+                x.DurationMinutes,
+                StudentId = x.LessonAssignment.StudentId,
+                StudentName = x.LessonAssignment.Student.User.FirstName + " " + x.LessonAssignment.Student.User.LastName,
+                x.LessonAssignment.Student.StudentCode,
+                InstrumentName = x.LessonAssignment.Instrument.Name,
+                BookTitle = x.LessonAssignment.Book.Title,
+                Status = (int)x.Status,
+                AttendanceStatus = x.Attendance == null ? (int?)null : (int?)x.Attendance.Status,
+                CheckInAt = x.Attendance == null ? null : x.Attendance.CheckInAt,
+                CheckOutAt = x.Attendance == null ? null : x.Attendance.CheckOutAt,
+                PracticeCount = x.PracticeAssignments.Count,
+                LessonContentCount = x.LessonContents.Count,
+                EvaluationId = x.Evaluation == null ? (Guid?)null : x.Evaluation.Id,
+                EvaluationScore = x.Evaluation == null ? (decimal?)null : x.Evaluation.Score
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(sessions);
     }
 
     [Authorize]
