@@ -161,6 +161,13 @@ public sealed class TeacherOwnershipGuard
             x.Role.Name == "Parent", cancellationToken);
     }
 
+
+    public async Task<bool> IsSelfServiceContextAsync(ClaimsPrincipal user, CancellationToken cancellationToken)
+    {
+        return await IsStudentContextAsync(user, cancellationToken) ||
+            await IsParentContextAsync(user, cancellationToken);
+    }
+
     public async Task<bool> CanAccessStudentAsync(Guid studentId, ClaimsPrincipal user, CancellationToken cancellationToken)
     {
         if (!_currentUser.IsAuthenticated || !_currentBranch.HasBranch) return false;
