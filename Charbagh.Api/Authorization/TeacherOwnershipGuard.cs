@@ -32,7 +32,7 @@ public sealed class TeacherOwnershipGuard
             !Guid.TryParse(user.FindFirst("user_branch_role_id")?.Value, out var roleId))
             return false;
 
-        return await _context.UserBranchRoles.AsNoTracking().AnyAsync(x =>
+        var activeRole = await _context.UserBranchRoles.AsNoTracking().AnyAsync(x =>
             x.Id == roleId &&
             x.UserBranch.UserId == _currentUser.UserId &&
             x.UserBranch.BranchId == _currentBranch.BranchId &&
@@ -41,6 +41,9 @@ public sealed class TeacherOwnershipGuard
             x.IsActive &&
             x.Role.IsActive &&
             x.Role.Name == "Teacher", cancellationToken);
+
+        return activeRole && await _context.Teachers.AsNoTracking().AnyAsync(x =>
+            x.UserId == _currentUser.UserId && x.Status == TeacherStatus.Active, cancellationToken);
     }
 
 
