@@ -1,4 +1,5 @@
-﻿using Charbagh.Application.Evaluations.Create;
+using Charbagh.Api.Authorization;
+using Charbagh.Application.Evaluations.Create;
 using Charbagh.Application.Evaluations.GetAll;
 using Charbagh.Application.Evaluations.GetById;
 using Charbagh.Application.Evaluations.SetComplete;
@@ -6,13 +7,16 @@ using Charbagh.Application.Evaluations.SetNotAssigned;
 using Charbagh.Application.Evaluations.SetNotComplete;
 using Charbagh.Application.Evaluations.SetPartiallyComplete;
 using Charbagh.Application.Evaluations.Update;
+using Charbagh.Domain.Enums;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Charbagh.Api.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
+[Authorize]
 public sealed class EvaluationsController : ControllerBase
 {
     private readonly IMediator _mediator;
@@ -23,36 +27,39 @@ public sealed class EvaluationsController : ControllerBase
     }
 
     [HttpPost]
+    [HasPermission("Evaluations", PermissionAction.Create)]
     public async Task<IActionResult> Create(CreateEvaluationCommand command, CancellationToken cancellationToken)
     {
         var result = await _mediator.Send(command, cancellationToken);
-
-        return CreatedAtAction( nameof(GetById), new { id = result.Id }, result);
+        return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAll ( CancellationToken cancellationToken)
+    [HasPermission("Evaluations", PermissionAction.View)]
+    public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
     {
-        var result =await _mediator.Send(new GetAllEvaluationsQuery(), cancellationToken);
-
+        var result = await _mediator.Send(new GetAllEvaluationsQuery(), cancellationToken);
         return Ok(result);
     }
 
     [HttpGet("{id:guid}")]
-    public async Task<IActionResult> GetById(Guid id , CancellationToken cancellationToken)
-        {
-            var result = await _mediator.Send(new GetEvaluationByIdQuery(id), cancellationToken);
-            return Ok(result);
-        }
+    [HasPermission("Evaluations", PermissionAction.View)]
+    public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await _mediator.Send(new GetEvaluationByIdQuery(id), cancellationToken);
+        return Ok(result);
+    }
 
     [HttpPatch("{id:guid}/set-notassigned")]
-    public async Task<IActionResult> SetNotAssigned(Guid id  , CancellationToken cancellationToken)
+    [HasPermission("Evaluations", PermissionAction.Update)]
+    public async Task<IActionResult> SetNotAssigned(Guid id, CancellationToken cancellationToken)
     {
         var result = await _mediator.Send(new SetNotAssignedPracticeCompletionStatusEvaluationCommand(id), cancellationToken);
         return Ok(result);
     }
 
     [HttpPatch("{id:guid}/set-notcomplete")]
+    [HasPermission("Evaluations", PermissionAction.Update)]
     public async Task<IActionResult> SetNotComplete(Guid id, CancellationToken cancellationToken)
     {
         var result = await _mediator.Send(new SetNotCompletePracticeCompletionStatusEvaluationCommand(id), cancellationToken);
@@ -60,6 +67,7 @@ public sealed class EvaluationsController : ControllerBase
     }
 
     [HttpPatch("{id:guid}/set-partialycomplete")]
+    [HasPermission("Evaluations", PermissionAction.Update)]
     public async Task<IActionResult> SetPartialyComplete(Guid id, CancellationToken cancellationToken)
     {
         var result = await _mediator.Send(new SetPartiallyCompletePracticeCompletionStatusEvaluationCommand(id), cancellationToken);
@@ -67,6 +75,7 @@ public sealed class EvaluationsController : ControllerBase
     }
 
     [HttpPatch("{id:guid}/set-complete")]
+    [HasPermission("Evaluations", PermissionAction.Update)]
     public async Task<IActionResult> SetComplete(Guid id, CancellationToken cancellationToken)
     {
         var result = await _mediator.Send(new SetCompletePracticeCompletionStatusEvaluationCommand(id), cancellationToken);
@@ -74,13 +83,13 @@ public sealed class EvaluationsController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [HasPermission("Evaluations", PermissionAction.Update)]
     public async Task<IActionResult> Update(Guid id, UpdateEvaluationCommand command, CancellationToken cancellationToken)
     {
         if (id != command.Id)
-        {
             return BadRequest();
-        }
-        var result =await _mediator.Send( command, cancellationToken);
+
+        var result = await _mediator.Send(command, cancellationToken);
         return Ok(result);
     }
 }
