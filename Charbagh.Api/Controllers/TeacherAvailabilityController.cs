@@ -32,9 +32,10 @@ public sealed class TeacherAvailabilityController : ControllerBase
     public async Task<IActionResult> GetClassrooms(CancellationToken cancellationToken)
     {
         if (!_currentBranch.HasBranch) return Forbid();
-        var currentTeacherId = await GetCurrentTeacherIdAsync(cancellationToken);
+        var isTeacherContext = await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken);
         var isEducationManager = await IsEducationManagerAsync(cancellationToken);
-        if (!currentTeacherId.HasValue && !isEducationManager) return Forbid();
+        var currentTeacherId = isTeacherContext ? await GetCurrentTeacherIdAsync(cancellationToken) : null;
+        if ((!currentTeacherId.HasValue || !isTeacherContext) && !isEducationManager) return Forbid();
         var classrooms = await _context.Classrooms.AsNoTracking()
             .Where(x => x.BranchId == _currentBranch.BranchId && x.IsActive && x.Capacity >= 1)
             .OrderBy(x => x.Name)
@@ -47,14 +48,15 @@ public sealed class TeacherAvailabilityController : ControllerBase
     public async Task<IActionResult> GetMine([FromQuery] DateTime? fromUtc, [FromQuery] DateTime? toUtc, CancellationToken cancellationToken)
     {
         if (!_currentBranch.HasBranch) return Forbid();
-        var teacherId = await GetCurrentTeacherIdAsync(cancellationToken);
+        var isTeacherContext = await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken);
         var isEducationManager = await IsEducationManagerAsync(cancellationToken);
-        if (!teacherId.HasValue && !isEducationManager) return Forbid();
+        var teacherId = isTeacherContext ? await GetCurrentTeacherIdAsync(cancellationToken) : null;
+        if ((!teacherId.HasValue || !isTeacherContext) && !isEducationManager) return Forbid();
         var from = fromUtc ?? DateTime.UtcNow.Date;
         var to = toUtc ?? DateTime.UtcNow.Date.AddMonths(2);
         var query = _context.TeacherAvailabilitySlots.AsNoTracking()
             .Where(x => x.BranchId == _currentBranch.BranchId && x.StartAtUtc >= from && x.StartAtUtc < to && x.IsActive);
-        if (teacherId.HasValue) query = query.Where(x => x.TeacherId == teacherId.Value);
+        if (isTeacherContext && teacherId.HasValue) query = query.Where(x => x.TeacherId == teacherId.Value);
         var slots = await query.OrderBy(x => x.StartAtUtc)
             .Select(x => new { x.Id, x.StartAtUtc, x.EndAtUtc, x.IsBooked, x.Classroom.Name, x.ClassroomId,
                 TeacherName = x.Teacher.User.FirstName + " " + x.Teacher.User.LastName })
