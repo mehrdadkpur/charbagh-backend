@@ -247,6 +247,7 @@ public sealed class StudentsController : ControllerBase
     [HasPermission("Students", PermissionAction.Manage)]
     public async Task<IActionResult> Activate(Guid id , CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessStudentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new ActivateStudentCommand(id), cancellationToken);
         return Ok(result);
@@ -256,6 +257,7 @@ public sealed class StudentsController : ControllerBase
     [HasPermission("Students", PermissionAction.Manage)]
     public async Task<IActionResult> Suspend(Guid id, CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessStudentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SuspendStudentCommand(id), cancellationToken);
         return Ok(result);
@@ -265,6 +267,7 @@ public sealed class StudentsController : ControllerBase
     [HasPermission("Students", PermissionAction.Manage)]
     public async Task<IActionResult> Block(Guid id, CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessStudentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new BlockStudentCommand(id), cancellationToken);
         return Ok(result);
@@ -274,6 +277,7 @@ public sealed class StudentsController : ControllerBase
     [HasPermission("Students", PermissionAction.Manage)]
     public async Task<IActionResult> Unblock(Guid id, CancellationToken cancellationToken)
     {
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessStudentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new UnblockStudentCommand(id), cancellationToken);
         return Ok(result);
@@ -287,6 +291,7 @@ public sealed class StudentsController : ControllerBase
         {
             return BadRequest();
         }
+        if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessStudentAsync(id, User, cancellationToken)) return NotFound();
         var result =await _mediator.Send( command, cancellationToken);
         return Ok(result);
