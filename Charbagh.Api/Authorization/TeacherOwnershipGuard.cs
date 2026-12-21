@@ -32,7 +32,7 @@ public sealed class TeacherOwnershipGuard
             !Guid.TryParse(user.FindFirst("user_branch_role_id")?.Value, out var roleId))
             return false;
 
-        var activeRole = await _context.UserBranchRoles.AsNoTracking().AnyAsync(x =>
+        return await _context.UserBranchRoles.AsNoTracking().AnyAsync(x =>
             x.Id == roleId &&
             x.UserBranch.UserId == _currentUser.UserId &&
             x.UserBranch.BranchId == _currentBranch.BranchId &&
@@ -41,12 +41,17 @@ public sealed class TeacherOwnershipGuard
             x.IsActive &&
             x.Role.IsActive &&
             x.Role.Name == "Teacher", cancellationToken);
-
-        return activeRole && await _context.Teachers.AsNoTracking().AnyAsync(x =>
-            x.UserId == _currentUser.UserId && x.Status == TeacherStatus.Active, cancellationToken);
     }
 
 
+
+
+    public async Task<bool> IsActiveTeacherContextAsync(ClaimsPrincipal user, CancellationToken cancellationToken)
+    {
+        return await IsTeacherContextAsync(user, cancellationToken) &&
+            await _context.Teachers.AsNoTracking().AnyAsync(x =>
+                x.UserId == _currentUser.UserId && x.Status == TeacherStatus.Active, cancellationToken);
+    }
 
     public async Task<HashSet<Guid>> GetBranchStudentIdsAsync(CancellationToken cancellationToken)
     {
@@ -75,6 +80,7 @@ public sealed class TeacherOwnershipGuard
     public async Task<bool> CanAccessTeacherAsync(Guid teacherId, ClaimsPrincipal user, CancellationToken cancellationToken)
     {
         var isTeacher = await IsTeacherContextAsync(user, cancellationToken);
+        if (isTeacher && !await IsActiveTeacherContextAsync(user, cancellationToken)) return false;
         return _currentBranch.HasBranch && await _context.Teachers.AsNoTracking().AnyAsync(x =>
             x.Id == teacherId &&
             (!isTeacher || x.UserId == _currentUser.UserId) &&
@@ -85,6 +91,7 @@ public sealed class TeacherOwnershipGuard
     public async Task<bool> CanAccessTeacherInstrumentAsync(Guid teacherInstrumentId, ClaimsPrincipal user, CancellationToken cancellationToken)
     {
         var isTeacher = await IsTeacherContextAsync(user, cancellationToken);
+        if (isTeacher && !await IsActiveTeacherContextAsync(user, cancellationToken)) return false;
         return _currentBranch.HasBranch && await _context.TeacherInstruments.AsNoTracking().AnyAsync(x =>
             x.Id == teacherInstrumentId &&
             (!isTeacher || x.Teacher.UserId == _currentUser.UserId) &&
@@ -196,10 +203,13 @@ public sealed class TeacherOwnershipGuard
         if (student is null) return false;
 
         if (await IsTeacherContextAsync(user, cancellationToken))
+        {
+            if (!await IsActiveTeacherContextAsync(user, cancellationToken)) return false;
             return await _context.LessonAssignments.AsNoTracking().AnyAsync(x =>
                 x.StudentId == studentId && x.Teacher.UserId == _currentUser.UserId &&
                 x.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive),
                 cancellationToken);
+        }
 
         if (await IsStudentContextAsync(user, cancellationToken))
             return student.UserId == _currentUser.UserId;
@@ -240,11 +250,14 @@ public sealed class TeacherOwnershipGuard
             return await _context.StudentParents.AsNoTracking().AnyAsync(x => x.ParentId == parentId && x.Student.UserId == _currentUser.UserId, cancellationToken);
 
         if (await IsTeacherContextAsync(user, cancellationToken))
+        {
+            if (!await IsActiveTeacherContextAsync(user, cancellationToken)) return false;
             return await _context.StudentParents.AsNoTracking().AnyAsync(x =>
                 x.ParentId == parentId &&
                 _context.LessonAssignments.Any(a => a.StudentId == x.StudentId && a.Teacher.UserId == _currentUser.UserId &&
                     a.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive)),
                 cancellationToken);
+        }
 
         return _currentBranch.HasBranch && await _context.Parents.AsNoTracking().AnyAsync(x =>
             x.Id == parentId && x.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive),
@@ -260,6 +273,7 @@ public sealed class TeacherOwnershipGuard
             return false;
 
         var isTeacher = await IsTeacherContextAsync(user, cancellationToken);
+        if (isTeacher && !await IsActiveTeacherContextAsync(user, cancellationToken)) return false;
         var isStudent = await IsStudentContextAsync(user, cancellationToken);
         var isParent = await IsParentContextAsync(user, cancellationToken);
 
