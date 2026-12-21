@@ -32,7 +32,7 @@ public sealed class TeacherAvailabilityController : ControllerBase
     public async Task<IActionResult> GetClassrooms(CancellationToken cancellationToken)
     {
         if (!_currentBranch.HasBranch) return Forbid();
-        var isTeacherContext = await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken);
+        var isTeacherContext = await _ownershipGuard.IsActiveTeacherContextAsync(User, cancellationToken);
         var isEducationManager = await IsEducationManagerAsync(cancellationToken);
         var currentTeacherId = isTeacherContext ? await GetCurrentTeacherIdAsync(cancellationToken) : null;
         if ((!currentTeacherId.HasValue || !isTeacherContext) && !isEducationManager) return Forbid();
@@ -75,7 +75,7 @@ public sealed class TeacherAvailabilityController : ControllerBase
         if (start.Date != end.Date || (end - start).TotalMinutes < 30 || (end - start).TotalMinutes > 180)
             return BadRequest(new { message = "هر بازه باید در یک روز و بین ۳۰ تا ۱۸۰ دقیقه باشد." });
 
-        if (!await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
+        if (!await _ownershipGuard.IsActiveTeacherContextAsync(User, cancellationToken)) return Forbid();
         var teacherId = await GetCurrentTeacherIdAsync(cancellationToken);
         if (!teacherId.HasValue) return Forbid();
         await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
@@ -118,7 +118,7 @@ public sealed class TeacherAvailabilityController : ControllerBase
     [HttpPost("{id:guid}/deactivate")]
     public async Task<IActionResult> Deactivate(Guid id, CancellationToken cancellationToken)
     {
-        if (!await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken)) return Forbid();
+        if (!await _ownershipGuard.IsActiveTeacherContextAsync(User, cancellationToken)) return Forbid();
         var teacherId = await GetCurrentTeacherIdAsync(cancellationToken);
         if (!teacherId.HasValue) return Forbid();
         var slot = await _context.TeacherAvailabilitySlots.FirstOrDefaultAsync(x =>
