@@ -9,6 +9,8 @@ using Charbagh.Application.Evaluations.SetPartiallyComplete;
 using Charbagh.Application.Evaluations.Update;
 using Charbagh.Domain.Enums;
 using Charbagh.Application.Abstractions.Security;
+using Charbagh.Infrastructure.Persistence.Context;
+using Microsoft.EntityFrameworkCore;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -23,12 +25,14 @@ public sealed class EvaluationsController : ControllerBase
     private readonly IMediator _mediator;
     private readonly TeacherOwnershipGuard _ownershipGuard;
     private readonly ICurrentUser _currentUser;
+    private readonly CharbaghDbContext _context;
 
-    public EvaluationsController(IMediator mediator, TeacherOwnershipGuard ownershipGuard, ICurrentUser currentUser)
+    public EvaluationsController(IMediator mediator, TeacherOwnershipGuard ownershipGuard, ICurrentUser currentUser, CharbaghDbContext context)
     {
         _mediator = mediator;
         _ownershipGuard = ownershipGuard;
         _currentUser = currentUser;
+        _context = context;
     }
 
     [HttpPost]
@@ -39,6 +43,31 @@ public sealed class EvaluationsController : ControllerBase
         if (!await _ownershipGuard.CanAccessSessionAsync(command.LessonSessionId, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(command with { EvaluatedByUserId = _currentUser.UserId }, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
+    }
+
+
+    [HttpGet("session/{lessonSessionId:guid}")]
+    public async Task<IActionResult> GetBySession(Guid lessonSessionId, CancellationToken cancellationToken)
+    {
+        if (!await _ownershipGuard.CanAccessSessionAsync(lessonSessionId, User, cancellationToken))
+            return NotFound();
+
+        var result = await _context.Evaluations.AsNoTracking()
+            .Where(x => x.LessonSessionId == lessonSessionId)
+            .Select(x => new
+            {
+                x.Id,
+                x.LessonSessionId,
+                PracticeStatus = (int)x.PracticeStatus,
+                x.Score,
+                x.Strengths,
+                x.Weaknesses,
+                x.TeacherComment,
+                x.EvaluatedAt
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return result is null ? NotFound() : Ok(result);
     }
 
     [HttpGet]
