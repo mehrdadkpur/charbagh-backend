@@ -114,7 +114,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
     {
         if (id != command.Id)
             return BadRequest();
-        if (!await _ownershipGuard.CanAccessTeacherInstrumentAsync(id, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanAccessTeacherInstrumentAsync(id, User, cancellationToken)) return NotFound();
 
         var result = await _sender.Send(
             command,
@@ -129,7 +129,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
         Guid id,
         CancellationToken cancellationToken)
     {
-        if (!await _ownershipGuard.CanAccessTeacherInstrumentAsync(id, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanAccessTeacherInstrumentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _sender.Send(
             new ActivateTeacherInstrumentCommand(id),
             cancellationToken);
@@ -143,7 +143,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
         Guid id,
         CancellationToken cancellationToken)
     {
-        if (!await _ownershipGuard.CanAccessTeacherInstrumentAsync(id, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanAccessTeacherInstrumentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _sender.Send(
             new DeactivateTeacherInstrumentCommand(id),
             cancellationToken);
