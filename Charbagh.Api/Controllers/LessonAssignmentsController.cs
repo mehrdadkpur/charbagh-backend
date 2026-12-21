@@ -678,8 +678,7 @@ public sealed class LessonAssignmentsController : ControllerBase
         if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) || await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         var result = await _mediator.Send(new GetAllLessonAssignmentsQuery(), cancellationToken);
         var branchAssignmentIds = await _ownershipGuard.GetBranchAssignmentIdsAsync(cancellationToken);
-        if (!branchAssignmentIds.Contains(result.Id)) return NotFound();
-        return Ok(result);
+        return Ok(result.Where(x => branchAssignmentIds.Contains(x.Id)).ToList());
     }
 
     [HasPermission("LessonAssignments", PermissionAction.View)]
@@ -698,7 +697,8 @@ public sealed class LessonAssignmentsController : ControllerBase
         if (!await _ownershipGuard.CanAccessStudentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new GetLessonAssignmentByStudentIdQuery(id), cancellationToken);
         var branchAssignmentIds = await _ownershipGuard.GetBranchAssignmentIdsAsync(cancellationToken);
-        return Ok(result.Where(x => branchAssignmentIds.Contains(x.Id)).ToList());
+        if (!branchAssignmentIds.Contains(result.Id)) return NotFound();
+        return Ok(result);
     }
 
     [HasPermission("LessonAssignments", PermissionAction.Update)]
