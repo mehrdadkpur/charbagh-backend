@@ -72,7 +72,11 @@ public sealed class LessonSessionsController : ControllerBase
                 PracticeCount = x.PracticeAssignments.Count,
                 LessonContentCount = x.LessonContents.Count,
                 EvaluationId = x.Evaluation == null ? (Guid?)null : x.Evaluation.Id,
-                EvaluationScore = x.Evaluation == null ? (decimal?)null : x.Evaluation.Score
+                EvaluationScore = x.Evaluation == null ? (decimal?)null : x.Evaluation.Score,
+                EvaluationPracticeStatus = x.Evaluation == null ? (int?)null : (int?)x.Evaluation.PracticeStatus,
+                EvaluationStrengths = x.Evaluation == null ? null : x.Evaluation.Strengths,
+                EvaluationWeaknesses = x.Evaluation == null ? null : x.Evaluation.Weaknesses,
+                EvaluationTeacherComment = x.Evaluation == null ? null : x.Evaluation.TeacherComment
             })
             .ToListAsync(cancellationToken);
 
