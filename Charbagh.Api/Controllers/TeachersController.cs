@@ -41,7 +41,7 @@ public sealed class TeachersController : ControllerBase
     [HttpGet("mine")]
     public async Task<IActionResult> GetMine(CancellationToken cancellationToken)
     {
-        if (!_currentBranch.HasBranch || !await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken))
+        if (!_currentBranch.HasBranch || !await _ownershipGuard.IsActiveTeacherContextAsync(User, cancellationToken))
             return Forbid();
 
         var profile = await _context.Teachers.AsNoTracking()
