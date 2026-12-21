@@ -7,11 +7,15 @@ using Charbagh.Application.TeacherInstruments.GetByInstrumentId;
 using Charbagh.Application.TeacherInstruments.GetByTeacherId;
 using Charbagh.Application.TeacherInstruments.Update;
 using MediatR;
+using Charbagh.Api.Authorization;
+using Charbagh.Domain.Enums;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Charbagh.Api.Controllers.People;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public sealed class TeacherInstrumentsController : ControllerBase
 {
@@ -23,6 +27,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
     }
 
     [HttpPost]
+    [HasPermission("Teachers", PermissionAction.Create)]
     public async Task<IActionResult> Create(
         CreateTeacherInstrumentCommand command,
         CancellationToken cancellationToken)
@@ -38,6 +43,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [HasPermission("Teachers", PermissionAction.View)]
     public async Task<IActionResult> GetById(
         Guid id,
         CancellationToken cancellationToken)
@@ -50,6 +56,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
     }
 
     [HttpGet]
+    [HasPermission("Teachers", PermissionAction.View)]
     public async Task<IActionResult> GetAll(
         CancellationToken cancellationToken)
     {
@@ -61,6 +68,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
     }
 
     [HttpGet("teacher/{teacherId:guid}")]
+    [HasPermission("Teachers", PermissionAction.View)]
     public async Task<IActionResult> GetByTeacherId(
         Guid teacherId,
         CancellationToken cancellationToken)
@@ -73,6 +81,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
     }
 
     [HttpGet("instrument/{instrumentId:guid}")]
+    [HasPermission("Teachers", PermissionAction.View)]
     public async Task<IActionResult> GetByInstrumentId(
         Guid instrumentId,
         CancellationToken cancellationToken)
@@ -85,6 +94,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
     }
 
     [HttpPut("{id:guid}")]
+    [HasPermission("Teachers", PermissionAction.Update)]
     public async Task<IActionResult> Update(
         Guid id,
         UpdateTeacherInstrumentCommand command,
@@ -101,6 +111,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
     }
 
     [HttpPatch("{id:guid}/activate")]
+    [HasPermission("Teachers", PermissionAction.Manage)]
     public async Task<IActionResult> Activate(
         Guid id,
         CancellationToken cancellationToken)
@@ -113,6 +124,7 @@ public sealed class TeacherInstrumentsController : ControllerBase
     }
 
     [HttpPatch("{id:guid}/deactivate")]
+    [HasPermission("Teachers", PermissionAction.Manage)]
     public async Task<IActionResult> Deactivate(
         Guid id,
         CancellationToken cancellationToken)
