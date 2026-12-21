@@ -82,6 +82,8 @@ public sealed class LessonContentsController : ControllerBase
     public async Task<IActionResult> SetPractice(Guid id, CancellationToken cancellationToken)
     {
         if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
+        if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetPracticeLessonContentTypeCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -91,6 +93,8 @@ public sealed class LessonContentsController : ControllerBase
     public async Task<IActionResult> SetPerformance(Guid id, CancellationToken cancellationToken)
     {
         if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
+        if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetPerformanceLessonContentTypeCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -99,6 +103,8 @@ public sealed class LessonContentsController : ControllerBase
     [HasPermission("LessonContents", PermissionAction.Update)]
     public async Task<IActionResult> SetReview(Guid id, CancellationToken cancellationToken)
     {
+        if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
+        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
         var result = await _mediator.Send(new SetReviewLessonContentTypeCommand(id), cancellationToken);
         return Ok(result);
