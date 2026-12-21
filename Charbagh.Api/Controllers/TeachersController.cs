@@ -143,9 +143,7 @@ public sealed class TeachersController : ControllerBase
     [HasPermission("Teachers", PermissionAction.View)]
     public async Task<IActionResult> GetById(Guid id , CancellationToken cancellationToken)
         {
-            if (!await _ownershipGuard.CanAccessTeacherAsync(id, cancellationToken)) return NotFound();
-            if (await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) &&
-                !await _context.Teachers.AsNoTracking().AnyAsync(x => x.Id == id && x.UserId == _currentUser.UserId, cancellationToken)) return NotFound();
+            if (!await _ownershipGuard.CanAccessTeacherAsync(id, User, cancellationToken)) return NotFound();
             var result = await _mediator.Send(new GetTeacherByIdQuery(id), cancellationToken);
             return Ok(result);
 
