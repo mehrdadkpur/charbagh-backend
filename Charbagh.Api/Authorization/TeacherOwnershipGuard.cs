@@ -42,6 +42,57 @@ public sealed class TeacherOwnershipGuard
             x.Role.Name == "Teacher", cancellationToken);
     }
 
+
+    public async Task<HashSet<Guid>> GetBranchAssignmentIdsAsync(CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch) return [];
+        return await _context.LessonAssignments.AsNoTracking()
+            .Where(x => x.Student.User.UserBranches.Any(b =>
+                b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+            .Select(x => x.Id)
+            .ToHashSetAsync(cancellationToken);
+    }
+
+    public async Task<HashSet<Guid>> GetBranchSessionIdsAsync(CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch) return [];
+        return await _context.LessonSessions.AsNoTracking()
+            .Where(x => x.LessonAssignment.Student.User.UserBranches.Any(b =>
+                b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+            .Select(x => x.Id)
+            .ToHashSetAsync(cancellationToken);
+    }
+
+    public async Task<HashSet<Guid>> GetBranchLessonContentIdsAsync(CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch) return [];
+        return await _context.LessonContents.AsNoTracking()
+            .Where(x => x.LessonSession.LessonAssignment.Student.User.UserBranches.Any(b =>
+                b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+            .Select(x => x.Id)
+            .ToHashSetAsync(cancellationToken);
+    }
+
+    public async Task<HashSet<Guid>> GetBranchEvaluationIdsAsync(CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch) return [];
+        return await _context.Evaluations.AsNoTracking()
+            .Where(x => x.LessonSession.LessonAssignment.Student.User.UserBranches.Any(b =>
+                b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+            .Select(x => x.Id)
+            .ToHashSetAsync(cancellationToken);
+    }
+
+    public async Task<HashSet<Guid>> GetBranchPracticeIdsAsync(CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch) return [];
+        return await _context.PracticeAssignments.AsNoTracking()
+            .Where(x => x.LessonSession.LessonAssignment.Student.User.UserBranches.Any(b =>
+                b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+            .Select(x => x.Id)
+            .ToHashSetAsync(cancellationToken);
+    }
+
     public async Task<bool> CanAccessAssignmentAsync(
         Guid assignmentId,
         ClaimsPrincipal user,
