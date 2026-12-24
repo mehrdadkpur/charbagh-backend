@@ -270,6 +270,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
         var access = await LoadPracticeForCurrentUser(id, cancellationToken);
         if (access.Error is not null) return access.Error;
         if (!access.CanReview) return Forbid();
+        if (!await _ownershipGuard.CanEditPracticeCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
 
         var practice = access.Practice!;
         try
@@ -413,6 +414,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
     {
         if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessSessionAsync(command.LessonSessionId, User, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanEditSessionCardexAsync(command.LessonSessionId, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         var result = await _mediator.Send(command, cancellationToken);
 
         return CreatedAtAction( nameof(GetById), new { id = result.Id }, result);
@@ -433,6 +435,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
     public async Task<IActionResult> GetById(Guid id , CancellationToken cancellationToken)
         {
             if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanEditPracticeCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
             var result = await _mediator.Send(new GetPracticeAssignmentByIdQuery(id), cancellationToken);
             return Ok(result);
         }
@@ -443,6 +446,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
     {
         if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanEditPracticeCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         var result = await _mediator.Send(new SetNormalPriorityPracticeAssignmentCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -453,6 +457,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
     {
                 if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanEditPracticeCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         var result = await _mediator.Send(new SetHighPriorityPracticeAssignmentCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -463,6 +468,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
     {
                 if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanEditPracticeCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         var result = await _mediator.Send(new SetLowPriorityPracticeAssignmentCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -478,6 +484,7 @@ public sealed class PracticeAssignmentsController : ControllerBase
         }
         if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanEditPracticeCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         var result =await _mediator.Send( command, cancellationToken);
         return Ok(result);
     }
