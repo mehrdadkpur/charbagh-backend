@@ -16,6 +16,7 @@ using Charbagh.Application.LessonSessions.StudentAbsent;
 using Charbagh.Application.LessonSessions.TeacherAbsent;
 using Charbagh.Infrastructure.Persistence.Context;
 using Charbagh.Domain.Entities.Finance;
+using Charbagh.Domain.Entities.Identity;
 using Charbagh.Domain.Entities.Education.StudentEducation;
 using Microsoft.EntityFrameworkCore;
 
@@ -186,16 +187,19 @@ public sealed class LessonSessionsController : ControllerBase
                 cardex.LinkInvoice(initialInvoice.Id);
             await _context.SaveChangesAsync(cancellationToken);
         }
-        else if (assignment.Status == LessonAssignmentStatus.Active && assignment.PaymentPlan == PaymentPlanType.PerSession)
+        else if (assignment.Status == LessonAssignmentStatus.Active)
         {
             if (assignment.SessionFee <= 0)
                 return Conflict(new { message = "هزینه هر جلسه برای این تخصیص تعیین نشده است؛ فاکتور صادر نشد." });
 
+            // Every lesson after the already-paid first session is invoiced independently.
+            // Do not branch on legacy monthly/package values: the current business rule is per-session billing.
             var marker = "CB-SESSION:" + session.Id.ToString("D");
             var sessionInvoice = await _context.Invoices
                 .FirstOrDefaultAsync(x => x.StudentId == assignment.StudentId &&
                     x.Description != null && x.Description.Contains(marker), cancellationToken);
 
+            var invoiceCreated = sessionInvoice is null;
             if (sessionInvoice is null)
             {
                 sessionInvoice = Invoice.Create(
@@ -217,6 +221,36 @@ public sealed class LessonSessionsController : ControllerBase
             }
 
             cardex.LinkInvoice(sessionInvoice.Id);
+
+            if (invoiceCreated)
+            {
+                var recipients = await _context.Students
+                    .Where(x => x.Id == assignment.StudentId)
+                    .Select(x => new
+                    {
+                        StudentUserId = x.UserId,
+                        ParentUserIds = x.StudentParents
+                            .Where(link => link.Parent.Status == ParentStatus.Active)
+                            .Select(link => link.Parent.UserId)
+                            .ToList()
+                    })
+                    .FirstAsync(cancellationToken);
+
+                var recipientIds = recipients.ParentUserIds
+                    .Append(recipients.StudentUserId)
+                    .Where(userId => userId != Guid.Empty)
+                    .Distinct();
+
+                foreach (var recipientId in recipientIds)
+                {
+                    _context.UserNotifications.Add(UserNotification.Create(
+                        recipientId,
+                        "InvoiceReady",
+                        "فاکتور جلسه آماده پرداخت است",
+                        $"فاکتور جلسه آموزشی به مبلغ {assignment.SessionFee:N0} تومان صادر شد.",
+                        "/profile/invoices"));
+                }
+            }
         }
 
         await _context.SaveChangesAsync(cancellationToken);
