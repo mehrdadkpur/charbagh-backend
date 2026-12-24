@@ -2727,6 +2727,18 @@ namespace Charbagh.Infrastructure.Migrations
                     b.Navigation("Teacher");
                 });
 
+            modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.LessonContentAttachment", b =>
+                {
+                    b.HasOne("Charbagh.Domain.Entities.Education.StudentEducation.LessonContent", "LessonContent")
+                        .WithMany("Attachments").HasForeignKey("LessonContentId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("Charbagh.Domain.Entities.Identity.User", "UploadedByUser")
+                        .WithMany().HasForeignKey("UploadedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("LessonContent");
+                    b.Navigation("UploadedByUser");
+                });
+
             modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.LessonContent", b =>
                 {
                     b.HasOne("Charbagh.Domain.Entities.Education.EducationCatalog.BookItem", "BookItem")
@@ -2749,18 +2761,6 @@ namespace Charbagh.Infrastructure.Migrations
 
                     b.Navigation("LessonSession");
                     b.Navigation("Attachments");
-                });
-
-            modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.LessonContentAttachment", b =>
-                {
-                    b.HasOne("Charbagh.Domain.Entities.Education.StudentEducation.LessonContent", "LessonContent")
-                        .WithMany("Attachments").HasForeignKey("LessonContentId")
-                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
-                    b.HasOne("Charbagh.Domain.Entities.Identity.User", "UploadedByUser")
-                        .WithMany().HasForeignKey("UploadedByUserId")
-                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
-                    b.Navigation("LessonContent");
-                    b.Navigation("UploadedByUser");
                 });
 
             modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.LessonSession", b =>
