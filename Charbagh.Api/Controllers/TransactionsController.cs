@@ -179,7 +179,9 @@ public sealed class TransactionsController : ControllerBase
                 {
                     var assignment = await _context.LessonAssignments
                         .FirstOrDefaultAsync(x => x.Id == assignmentId, cancellationToken);
-                    if (assignment is not null && assignment.Status == LessonAssignmentStatus.AwaitingInitialPayment)
+                    if (assignment is not null &&
+                        assignment.Status == LessonAssignmentStatus.AwaitingInitialPayment &&
+                        successfulTransaction.Payment.Invoice.RemainingAmount <= 0)
                     {
                         assignment.MarkInitialPaymentConfirmed();
                         await _context.SaveChangesAsync(cancellationToken);
