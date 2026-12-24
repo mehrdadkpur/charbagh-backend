@@ -65,6 +65,10 @@ public sealed class LessonCardex : BaseEntity
             throw new ArgumentException("کاربر بازگشایی‌کننده الزامی است.", nameof(reopenedByUserId));
         if (string.IsNullOrWhiteSpace(reason))
             throw new ArgumentException("ثبت دلیل بازگشایی الزامی است.", nameof(reason));
+        if (reason.Trim().Length > 1000)
+            throw new ArgumentOutOfRangeException(nameof(reason), "دلیل بازگشایی نمی‌تواند بیشتر از ۱۰۰۰ نویسه باشد.");
+        if (InvoiceId.HasValue)
+            throw new InvalidOperationException("کارتکسی که به فاکتور متصل شده است تا تعیین تکلیف مالی قابل بازگشایی نیست.");
 
         Status = LessonCardexStatus.Open;
         CompletedAtUtc = null;
