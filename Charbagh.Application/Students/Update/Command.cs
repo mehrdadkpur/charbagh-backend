@@ -6,7 +6,6 @@ namespace Charbagh.Application.Students.Update
 {
     public sealed record UpdateStudentCommand(
         Guid UserId , 
-        string StudentCode , 
         DateOnly RegistrationDate , 
         StudentStatus Status , 
         Guid Id , 
