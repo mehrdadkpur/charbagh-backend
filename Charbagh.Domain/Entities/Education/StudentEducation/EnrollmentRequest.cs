@@ -78,10 +78,8 @@ public sealed class EnrollmentRequest : BaseEntity
 
     public void CompleteInPersonIntake()
     {
-        if (Status != EnrollmentRequestStatus.Approved || !VisitStartAtUtc.HasValue || !VisitEndAtUtc.HasValue)
-            throw new InvalidOperationException("Only an approved request with a scheduled visit can complete intake.");
-        if (VisitStartAtUtc.Value > DateTime.UtcNow)
-            throw new InvalidOperationException("The scheduled visit has not started yet.");
+        if (Status != EnrollmentRequestStatus.Approved)
+            throw new InvalidOperationException("Only a request with an approved placement assessment can complete intake.");
         if (IntakeCompletedAt.HasValue)
             throw new InvalidOperationException("In-person intake has already been completed.");
         IntakeCompletedAt = DateTime.UtcNow;
