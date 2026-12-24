@@ -155,11 +155,11 @@ public sealed class TransactionsController : ControllerBase
                             branch.Branch.IsActive), cancellationToken);
                 if (!belongsToCurrentBranch)
                     return NotFound();
+        await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var wasPendingReceipt = await _context.Transactions.AsNoTracking().AnyAsync(x =>
             x.Id == id && x.Type == TransactionType.PaymentReceived &&
             x.Status == TransactionStatus.Pending, cancellationToken);
 
-        await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var result = await _sender.Send(new MarkTransactionSuccessfulCommand(id), cancellationToken);
 
         var successfulTransaction = await _context.Transactions
@@ -221,6 +221,7 @@ public sealed class TransactionsController : ControllerBase
                             branch.Branch.IsActive), cancellationToken);
                 if (!belongsToCurrentBranch)
                     return NotFound();
+        await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var pendingReceipt = await _context.Transactions.AsNoTracking()
             .Where(x => x.Id == id)
             .Select(x => new { x.Type, x.Status })
@@ -232,7 +233,6 @@ public sealed class TransactionsController : ControllerBase
             string.IsNullOrWhiteSpace(description))
             return BadRequest(new { message = "برای رد رسید پرداخت، ثبت دلیل الزامی است." });
 
-        await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var result = await _sender.Send(
             new MarkTransactionFailedCommand(
                 id,
