@@ -103,6 +103,10 @@ public sealed class FinancialReportsController : ControllerBase
             .ToHashSet();
         students = students.Where(x => branchStudentIds.Contains(x.Id)).ToList();
         allInvoices = allInvoices.Where(x => branchStudentIds.Contains(x.StudentId)).ToList();
+        var studentNames = students.ToDictionary(x => x.Id, x => x.User.FullName);
+        var invoiceStudentNames = allInvoices.ToDictionary(
+            x => x.Id,
+            x => studentNames.TryGetValue(x.StudentId, out var name) ? name : "هنرجوی نامشخص");
         var branchInvoiceIds = allInvoices.Select(x => x.Id).ToHashSet();
         allPayments = allPayments.Where(x => branchInvoiceIds.Contains(x.InvoiceId)).ToList();
         transactions = transactions
@@ -232,7 +236,8 @@ public sealed class FinancialReportsController : ControllerBase
             {
                 Id = x.Id,
                 InvoiceId = x.Payment.InvoiceId,
-                StudentName = x.Payment.Invoice.Student.User.FullName,
+                StudentName = invoiceStudentNames.TryGetValue(x.Payment.InvoiceId, out var studentName)
+                    ? studentName : "هنرجوی نامشخص",
                 TransactionDate = x.TransactionDate,
                 Amount = x.Amount,
                 PaymentMethodName = paymentMethodNames.TryGetValue(
@@ -270,10 +275,6 @@ public sealed class FinancialReportsController : ControllerBase
                 Amount = -x.Amount
             }))
             .ToList();
-
-        var studentNames = students.ToDictionary(
-            x => x.Id,
-            x => x.User.FullName);
 
         var dailyPayments = cashFlowEvents
             .GroupBy(x => x.Date)
