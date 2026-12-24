@@ -36,6 +36,7 @@ public sealed class CharbaghDbContext : DbContext
     public DbSet<Evaluation> Evaluations => Set<Evaluation>();
     public DbSet<EnrollmentRequest> EnrollmentRequests => Set<EnrollmentRequest>();
     public DbSet<PlacementSession> PlacementSessions => Set<PlacementSession>();
+    public DbSet<UserNotification> UserNotifications => Set<UserNotification>();
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<ExpenseBudget> ExpenseBudgets => Set<ExpenseBudget>();
@@ -72,6 +73,18 @@ public sealed class CharbaghDbContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(CharbaghDbContext).Assembly);
+        modelBuilder.Entity<UserNotification>(entity =>
+        {
+            entity.ToTable("UserNotifications");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Type).HasMaxLength(60).IsRequired();
+            entity.Property(x => x.Title).HasMaxLength(160).IsRequired();
+            entity.Property(x => x.Message).HasMaxLength(1000).IsRequired();
+            entity.Property(x => x.TargetUrl).HasMaxLength(500);
+            entity.HasIndex(x => new { x.UserId, x.CreatedAt });
+            entity.HasIndex(x => new { x.UserId, x.IsRead, x.CreatedAt });
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
         foreach (var foreignKey in modelBuilder.Model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()))
             if (foreignKey.DeleteBehavior == DeleteBehavior.Cascade)
                 foreignKey.DeleteBehavior = DeleteBehavior.Restrict;
