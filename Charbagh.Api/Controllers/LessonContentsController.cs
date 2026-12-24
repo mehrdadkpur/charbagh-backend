@@ -84,8 +84,6 @@ public sealed class LessonContentsController : ControllerBase
     [HasPermission("LessonContents", PermissionAction.Update)]
     public async Task<IActionResult> SetPractice(Guid id, CancellationToken cancellationToken)
     {
-        if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
-        if (!await _ownershipGuard.CanEditLessonContentCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
         if (!await _ownershipGuard.CanEditLessonContentCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
@@ -97,8 +95,6 @@ public sealed class LessonContentsController : ControllerBase
     [HasPermission("LessonContents", PermissionAction.Update)]
     public async Task<IActionResult> SetPerformance(Guid id, CancellationToken cancellationToken)
     {
-        if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
-        if (!await _ownershipGuard.CanEditLessonContentCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
         if (!await _ownershipGuard.CanEditLessonContentCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
@@ -110,8 +106,6 @@ public sealed class LessonContentsController : ControllerBase
     [HasPermission("LessonContents", PermissionAction.Update)]
     public async Task<IActionResult> SetReview(Guid id, CancellationToken cancellationToken)
     {
-        if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
-        if (!await _ownershipGuard.CanEditLessonContentCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
         if (!await _ownershipGuard.CanEditLessonContentCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
