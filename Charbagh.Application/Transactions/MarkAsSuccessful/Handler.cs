@@ -9,13 +9,16 @@ public sealed class MarkTransactionSuccessfulHandler
     : IRequestHandler<MarkTransactionSuccessfulCommand, TransactionDto>
 {
     private readonly ITransactionRepository _transactionRepository;
+    private readonly IPaymentRepository _paymentRepository;
     private readonly IUnitOfWork _unitOfWork;
 
     public MarkTransactionSuccessfulHandler(
         ITransactionRepository transactionRepository,
+        IPaymentRepository paymentRepository,
         IUnitOfWork unitOfWork)
     {
         _transactionRepository = transactionRepository;
+        _paymentRepository = paymentRepository;
         _unitOfWork = unitOfWork;
     }
 
@@ -53,6 +56,20 @@ public sealed class MarkTransactionSuccessfulHandler
             }
 
             var invoice = transaction.Payment.Invoice;
+            var invoicePayments = await _paymentRepository.GetByInvoiceIdAsync(
+                transaction.Payment.InvoiceId,
+                cancellationToken);
+            var anotherPendingInvoiceReceipt = invoicePayments
+                .SelectMany(x => x.Transactions)
+                .Any(x => x.Id != transaction.Id &&
+                    x.Type == TransactionType.PaymentReceived &&
+                    x.Status == TransactionStatus.Pending);
+            if (anotherPendingInvoiceReceipt)
+            {
+                throw new InvalidOperationException(
+                    "Another receipt for this invoice is still waiting for approval.");
+            }
+
             if (invoice.Description?.Contains(
                 "CB-INITIAL-ASSIGNMENT:", StringComparison.Ordinal) == true &&
                 transaction.Amount != invoice.RemainingAmount)
