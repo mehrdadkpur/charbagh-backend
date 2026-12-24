@@ -55,10 +55,10 @@ public sealed class TeacherAvailabilityController : ControllerBase
         var from = fromUtc ?? DateTime.UtcNow.Date;
         var to = toUtc ?? DateTime.UtcNow.Date.AddMonths(2);
         var query = _context.TeacherAvailabilitySlots.AsNoTracking()
-            .Where(x => x.BranchId == _currentBranch.BranchId && x.StartAtUtc >= from && x.StartAtUtc < to && x.IsActive);
+            .Where(x => x.BranchId == _currentBranch.BranchId && x.StartAtUtc >= from && x.StartAtUtc < to);
         if (isTeacherContext && !isEducationManager && teacherId.HasValue) query = query.Where(x => x.TeacherId == teacherId.Value);
         var slots = await query.OrderBy(x => x.StartAtUtc)
-            .Select(x => new { x.Id, x.TeacherId, x.StartAtUtc, x.EndAtUtc,
+            .Select(x => new { x.Id, x.TeacherId, x.StartAtUtc, x.EndAtUtc, x.IsActive,
                 IsBooked = x.IsBooked || _context.PlacementSessions.Any(p =>
                     p.TeacherId == x.TeacherId &&
                     p.Status != PlacementSessionStatus.Cancelled && p.Status != PlacementSessionStatus.NoShow &&
