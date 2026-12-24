@@ -3405,6 +3405,67 @@ namespace Charbagh.Infrastructure.Migrations
                 {
                     b.Navigation("Instruments");
                 });
+
+            modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.LessonCardex", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<DateTime?>("CompletedAtUtc").HasColumnType("datetime2");
+                    b.Property<Guid?>("CompletedByUserId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
+                    b.Property<Guid?>("InvoiceId").HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("LessonSessionId").HasColumnType("uniqueidentifier");
+                    b.Property<decimal?>("SessionFee").HasPrecision(18, 2).HasColumnType("decimal(18,2)");
+                    b.Property<int>("Status").HasColumnType("int");
+                    b.Property<DateTime?>("UpdatedAt").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("CompletedByUserId");
+                    b.HasIndex("InvoiceId").IsUnique().HasFilter("[InvoiceId] IS NOT NULL");
+                    b.HasIndex("LessonSessionId").IsUnique();
+                    b.HasIndex("Status");
+                    b.ToTable("LessonCardexes", (string)null);
+                });
+
+            modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.LessonCardexAudit", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<string>("Action").IsRequired().HasMaxLength(40).HasColumnType("nvarchar(40)");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
+                    b.Property<Guid>("LessonCardexId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("OccurredAtUtc").HasColumnType("datetime2");
+                    b.Property<Guid>("PerformedByUserId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("Reason").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
+                    b.Property<DateTime?>("UpdatedAt").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("LessonCardexId", "OccurredAtUtc");
+                    b.HasIndex("PerformedByUserId");
+                    b.ToTable("LessonCardexAudits", (string)null);
+                });
+
+            modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.LessonCardex", b =>
+                {
+                    b.HasOne("Charbagh.Domain.Entities.Finance.Invoice", "Invoice")
+                        .WithMany().HasForeignKey("InvoiceId").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("Charbagh.Domain.Entities.Education.StudentEducation.LessonSession", "LessonSession")
+                        .WithOne().HasForeignKey("Charbagh.Domain.Entities.Education.StudentEducation.LessonCardex", "LessonSessionId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("Charbagh.Domain.Entities.Identity.User", "CompletedByUser")
+                        .WithMany().HasForeignKey("CompletedByUserId").OnDelete(DeleteBehavior.Restrict);
+                    b.Navigation("Invoice");
+                    b.Navigation("LessonSession");
+                    b.Navigation("CompletedByUser");
+                    b.Navigation("Audits");
+                });
+
+            modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.LessonCardexAudit", b =>
+                {
+                    b.HasOne("Charbagh.Domain.Entities.Education.StudentEducation.LessonCardex", "LessonCardex")
+                        .WithMany("Audits").HasForeignKey("LessonCardexId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("Charbagh.Domain.Entities.Identity.User", "PerformedByUser")
+                        .WithMany().HasForeignKey("PerformedByUserId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("LessonCardex");
+                    b.Navigation("PerformedByUser");
+                });
+
 #pragma warning restore 612, 618
         }
     }
