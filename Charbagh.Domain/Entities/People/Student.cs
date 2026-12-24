@@ -65,7 +65,7 @@ namespace Charbagh.Domain.Entities.People
             return student;
         }
 
-        public void Update ( string studentCode, DateOnly registrationDate , string notes)
+        public void Update(DateOnly registrationDate, string notes)
         {
             StudentCode = studentCode.Trim();
             RegistrationDate = registrationDate;
