@@ -23,12 +23,14 @@ public sealed class TransactionsController : ControllerBase
     private readonly ISender _sender;
     private readonly CharbaghDbContext _context;
     private readonly ICurrentUser _currentUser;
+    private readonly ICurrentBranch _currentBranch;
 
-    public TransactionsController(ISender sender, CharbaghDbContext context, ICurrentUser currentUser)
+    public TransactionsController(ISender sender, CharbaghDbContext context, ICurrentUser currentUser, ICurrentBranch currentBranch)
     {
         _sender = sender;
         _context = context;
         _currentUser = currentUser;
+        _currentBranch = currentBranch;
     }
 
     [HasPermission("Transactions", PermissionAction.Create)]
@@ -76,6 +78,52 @@ public sealed class TransactionsController : ControllerBase
     }
 
     [HasPermission("Transactions", PermissionAction.View)]
+    [HttpGet("pending-receipts")]
+    public async Task<IActionResult> GetPendingReceipts(CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch)
+            return Forbid();
+
+        var receipts = await _context.Transactions
+            .AsNoTracking()
+            .Where(x => x.Type == TransactionType.PaymentReceived &&
+                x.Status == TransactionStatus.Pending &&
+                x.Payment.Invoice.Student.User.UserBranches.Any(branch =>
+                    branch.BranchId == _currentBranch.BranchId &&
+                    branch.IsActive &&
+                    branch.Branch.IsActive))
+            .OrderBy(x => x.TransactionDate)
+            .ThenBy(x => x.CreatedAt)
+            .Select(x => new
+            {
+                TransactionId = x.Id,
+                x.PaymentId,
+                InvoiceId = x.Payment.InvoiceId,
+                StudentId = x.Payment.Invoice.StudentId,
+                StudentCode = x.Payment.Invoice.Student.StudentCode,
+                StudentName = x.Payment.Invoice.Student.User.FirstName + " " +
+                    x.Payment.Invoice.Student.User.LastName,
+                InvoiceDescription = x.Payment.Invoice.Description,
+                InvoiceDate = x.Payment.Invoice.InvoiceDate,
+                InvoiceTotalAmount = x.Payment.Invoice.TotalAmount,
+                InvoiceRemainingAmount = x.Payment.Invoice.RemainingAmount,
+                PaymentAmount = x.Payment.Amount,
+                PaymentDate = x.Payment.PaymentDate,
+                PaymentMethodName = x.Payment.PaymentMethod.Name,
+                PaymentReferenceNumber = x.Payment.ReferenceNumber,
+                PaymentNote = x.Payment.Note,
+                TransactionAmount = x.Amount,
+                TransactionDate = x.TransactionDate,
+                TransactionReferenceNumber = x.ReferenceNumber,
+                TransactionDescription = x.Description,
+                TransactionStatus = (int)x.Status
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(receipts);
+    }
+
+    [HasPermission("Transactions", PermissionAction.View)]
     [HttpGet("payment/{paymentId:guid}")]
     public async Task<IActionResult> GetByPayment(
         Guid paymentId,
@@ -94,6 +142,18 @@ public sealed class TransactionsController : ControllerBase
         Guid id,
         CancellationToken cancellationToken)
     {
+        if (!_currentBranch.HasBranch)
+                    return Forbid();
+        
+                var belongsToCurrentBranch = await _context.Transactions
+                    .AsNoTracking()
+                    .AnyAsync(x => x.Id == id &&
+                        x.Payment.Invoice.Student.User.UserBranches.Any(branch =>
+                            branch.BranchId == _currentBranch.BranchId &&
+                            branch.IsActive &&
+                            branch.Branch.IsActive), cancellationToken);
+                if (!belongsToCurrentBranch)
+                    return NotFound();
         await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var result = await _sender.Send(new MarkTransactionSuccessfulCommand(id), cancellationToken);
 
@@ -134,11 +194,25 @@ public sealed class TransactionsController : ControllerBase
         [FromBody] string? description,
         CancellationToken cancellationToken)
     {
+        if (!_currentBranch.HasBranch)
+                    return Forbid();
+        
+                var belongsToCurrentBranch = await _context.Transactions
+                    .AsNoTracking()
+                    .AnyAsync(x => x.Id == id &&
+                        x.Payment.Invoice.Student.User.UserBranches.Any(branch =>
+                            branch.BranchId == _currentBranch.BranchId &&
+                            branch.IsActive &&
+                            branch.Branch.IsActive), cancellationToken);
+                if (!belongsToCurrentBranch)
+                    return NotFound();
+        await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var result = await _sender.Send(
             new MarkTransactionFailedCommand(
                 id,
                 description),
             cancellationToken);
+        await dbTransaction.CommitAsync(cancellationToken);
 
         return Ok(result);
     }
