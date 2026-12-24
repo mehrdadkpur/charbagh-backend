@@ -306,49 +306,10 @@ public sealed class EnrollmentRequestsController : ControllerBase
 
     [HttpPost("{id:guid}/schedule-visit")]
     [HasPermission("EnrollmentRequests", PermissionAction.Approve)]
-    public async Task<IActionResult> ScheduleVisit(Guid id, [FromBody] ScheduleEnrollmentVisitRequest body, CancellationToken cancellationToken)
+    public async Task<IActionResult> ScheduleVisit(Guid id, CancellationToken cancellationToken)
     {
         if (!await IsEducationManagerAsync(cancellationToken)) return Forbid();
-        if (!_currentBranch.HasBranch || body.ClassroomId == Guid.Empty || body.StartAtUtc.Offset != TimeSpan.Zero)
-            return BadRequest(new { message = "شعبه، اتاق و زمان مراجعه معتبر نیست." });
-        var start = body.StartAtUtc.UtcDateTime;
-        var end = start.AddMinutes(body.DurationMinutes);
-        if (start <= DateTime.UtcNow || body.DurationMinutes is < 15 or > 90)
-            return BadRequest(new { message = "زمان مراجعه باید در آینده و مدت آن بین ۱۵ تا ۹۰ دقیقه باشد." });
-
-        await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
-        var request = await _context.EnrollmentRequests.Include(x => x.Student)
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
-        if (request is null) return NotFound();
-        if (!await _context.UserBranches.AnyAsync(x => x.UserId == request.Student.UserId &&
-            x.BranchId == _currentBranch.BranchId && x.IsActive && x.Branch.IsActive, cancellationToken)) return Forbid();
-        var classroom = await _context.Classrooms.FirstOrDefaultAsync(x => x.Id == body.ClassroomId &&
-            x.BranchId == _currentBranch.BranchId && x.IsActive && x.Capacity >= 1, cancellationToken);
-        if (classroom is null) return BadRequest(new { message = "اتاق انتخاب‌شده فعال یا متعلق به شعبه جاری نیست." });
-
-        var visitConflict = await _context.EnrollmentRequests.AnyAsync(x => x.Id != id &&
-            (x.VisitClassroomId == classroom.Id || x.StudentId == request.StudentId) && x.VisitStartAtUtc < end && x.VisitEndAtUtc > start &&
-            x.Status == EnrollmentRequestStatus.Approved && !x.IntakeCompletedAt.HasValue, cancellationToken);
-        var availabilityConflict = await _context.TeacherAvailabilitySlots.AnyAsync(x => x.ClassroomId == classroom.Id &&
-            x.IsActive && x.StartAtUtc < end && x.EndAtUtc > start, cancellationToken);
-        var localStart = ToTehranLocal(start);
-        var localEnd = ToTehranLocal(end);
-        var sessionConflict = await _context.LessonSessions.AnyAsync(x => (x.ClassroomId == classroom.Id || x.LessonAssignment.StudentId == request.StudentId) &&
-            x.Status == LessonSessionStatus.Scheduled && x.SessionDate >= localStart.Date &&
-            x.SessionDate < localStart.Date.AddDays(1) && x.StartTime.HasValue && x.EndTime.HasValue &&
-            x.StartTime.Value < localEnd.TimeOfDay && x.EndTime.Value > localStart.TimeOfDay, cancellationToken);
-        if (visitConflict || availabilityConflict || sessionConflict)
-            return Conflict(new { message = "این اتاق در زمان انتخاب‌شده ظرفیت آزاد ندارد." });
-
-        try
-        {
-            request.ScheduleInPersonVisit(start, end, classroom.Id, _currentUser.UserId);
-            await _context.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return Ok(new { request.Id, request.Status, request.VisitStartAtUtc, request.VisitEndAtUtc, request.VisitClassroomId });
-        }
-        catch (InvalidOperationException exception) { await transaction.RollbackAsync(cancellationToken); return Conflict(new { message = exception.Message }); }
-        catch (ArgumentException exception) { await transaction.RollbackAsync(cancellationToken); return BadRequest(new { message = exception.Message }); }
+        return Conflict(new { message = "زمان‌بندی مراجعه قدیمی غیرفعال است؛ برای پذیرش از مسیر مستقل جلسه تعیین سطح استفاده کنید." });
     }
 
     [HttpPost("{id:guid}/complete-intake")]
