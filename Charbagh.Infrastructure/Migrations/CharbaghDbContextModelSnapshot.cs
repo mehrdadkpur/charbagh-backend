@@ -931,6 +931,31 @@ namespace Charbagh.Infrastructure.Migrations
                     b.ToTable("TeacherAvailabilitySlots", (string)null);
                 });
 
+            modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.PlacementSession", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<DateTime?>("AssessedAtUtc").HasColumnType("datetime2");
+                    b.Property<int?>("AssessedLevel").HasColumnType("int");
+                    b.Property<string>("AssessmentNotes").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
+                    b.Property<Guid>("ClassroomId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
+                    b.Property<DateTime>("EndAtUtc").HasColumnType("datetime2");
+                    b.Property<Guid>("EnrollmentRequestId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("ReviewNotes").HasMaxLength(1000).HasColumnType("nvarchar(1000)");
+                    b.Property<Guid?>("ReviewedByUserId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime?>("ReviewedAtUtc").HasColumnType("datetime2");
+                    b.Property<Guid>("ScheduledByUserId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("StartAtUtc").HasColumnType("datetime2");
+                    b.Property<int>("Status").HasColumnType("int");
+                    b.Property<Guid>("TeacherId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime?>("UpdatedAt").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("ClassroomId", "StartAtUtc", "EndAtUtc");
+                    b.HasIndex("EnrollmentRequestId").IsUnique().HasFilter("[Status] IN (1, 2, 4)");
+                    b.HasIndex("TeacherId", "StartAtUtc", "EndAtUtc");
+                    b.ToTable("PlacementSessions", (string)null);
+                });
+
             modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.PracticeAssignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2698,6 +2723,31 @@ namespace Charbagh.Infrastructure.Migrations
 
                     b.Navigation("LessonAssignment");
                     b.Navigation("Classroom");
+                });
+
+            modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.PlacementSession", b =>
+                {
+                    b.HasOne("Charbagh.Domain.Entities.Branches.Classroom", "Classroom")
+                        .WithMany()
+                        .HasForeignKey("ClassroomId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Charbagh.Domain.Entities.Education.StudentEducation.EnrollmentRequest", "EnrollmentRequest")
+                        .WithMany()
+                        .HasForeignKey("EnrollmentRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Charbagh.Domain.Entities.People.Teacher", "Teacher")
+                        .WithMany()
+                        .HasForeignKey("TeacherId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Classroom");
+                    b.Navigation("EnrollmentRequest");
+                    b.Navigation("Teacher");
                 });
 
             modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.PracticeAssignment", b =>
