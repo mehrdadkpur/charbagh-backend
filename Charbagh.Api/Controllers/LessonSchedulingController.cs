@@ -164,7 +164,12 @@ public sealed class LessonSchedulingController : ControllerBase
             .Select(x => new
             {
                 x.Id, x.TeacherId, TeacherName = x.Teacher.User.FirstName + " " + x.Teacher.User.LastName,
-                x.StartAtUtc, x.EndAtUtc, x.IsBooked, x.ClassroomId,
+                x.StartAtUtc, x.EndAtUtc,
+                IsBooked = x.IsBooked || _context.PlacementSessions.Any(p =>
+                    p.TeacherId == x.TeacherId &&
+                    p.Status != PlacementSessionStatus.Cancelled && p.Status != PlacementSessionStatus.NoShow &&
+                    p.StartAtUtc < x.EndAtUtc && p.EndAtUtc > x.StartAtUtc),
+                x.ClassroomId,
                 ClassroomName = x.Classroom.Name, ClassroomCapacity = x.Classroom.Capacity
             }).ToListAsync(cancellationToken);
 
