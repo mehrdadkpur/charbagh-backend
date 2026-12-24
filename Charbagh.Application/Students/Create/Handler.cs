@@ -16,7 +16,6 @@ public sealed class CreateStudentHandler : IRequestHandler<CreateStudentCommand,
         _studentRepository = studentRepository;
         _userRepository = userRepository;
         _unitOfWork = unitOfWork;
-        _studentCodeGenerator = studentCodeGenerator;
     }
 
     public async Task<StudentDto> Handle( CreateStudentCommand request, CancellationToken cancellationToken)
