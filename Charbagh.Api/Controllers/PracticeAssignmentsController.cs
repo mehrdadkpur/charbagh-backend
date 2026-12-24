@@ -435,7 +435,6 @@ public sealed class PracticeAssignmentsController : ControllerBase
     public async Task<IActionResult> GetById(Guid id , CancellationToken cancellationToken)
         {
             if (!await _ownershipGuard.CanAccessPracticeAsync(id, User, cancellationToken)) return NotFound();
-        if (!await _ownershipGuard.CanEditPracticeCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
             var result = await _mediator.Send(new GetPracticeAssignmentByIdQuery(id), cancellationToken);
             return Ok(result);
         }
