@@ -87,7 +87,6 @@ public sealed class EvaluationsController : ControllerBase
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
     {
         if (!await _ownershipGuard.CanAccessEvaluationAsync(id, User, cancellationToken)) return NotFound();
-        if (!await _ownershipGuard.CanEditEvaluationCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         var result = await _mediator.Send(new GetEvaluationByIdQuery(id), cancellationToken);
         return Ok(result);
     }
@@ -109,7 +108,6 @@ public sealed class EvaluationsController : ControllerBase
     {
         if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessEvaluationAsync(id, User, cancellationToken)) return NotFound();
-        if (!await _ownershipGuard.CanEditEvaluationCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         if (!await _ownershipGuard.CanEditEvaluationCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         var result = await _mediator.Send(new SetNotCompletePracticeCompletionStatusEvaluationCommand(id), cancellationToken);
         return Ok(result);
