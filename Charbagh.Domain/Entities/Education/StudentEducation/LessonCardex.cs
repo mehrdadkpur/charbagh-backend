@@ -1,0 +1,77 @@
+using Charbagh.Domain.Entities.Finance;
+using Charbagh.Domain.Entities.Identity;
+
+namespace Charbagh.Domain.Entities.Education.StudentEducation;
+
+public sealed class LessonCardex : BaseEntity
+{
+    public Guid LessonSessionId { get; private set; }
+    public LessonCardexStatus Status { get; private set; } = LessonCardexStatus.Open;
+    public DateTime? CompletedAtUtc { get; private set; }
+    public Guid? CompletedByUserId { get; private set; }
+    public decimal? SessionFee { get; private set; }
+    public Guid? InvoiceId { get; private set; }
+
+    public LessonSession LessonSession { get; private set; } = null!;
+    public User? CompletedByUser { get; private set; }
+    public Invoice? Invoice { get; private set; }
+    public ICollection<LessonCardexAudit> Audits { get; private set; } = new List<LessonCardexAudit>();
+
+    private LessonCardex() { }
+
+    private LessonCardex(Guid lessonSessionId) => LessonSessionId = lessonSessionId;
+
+    public static LessonCardex Create(Guid lessonSessionId)
+    {
+        if (lessonSessionId == Guid.Empty)
+            throw new ArgumentException("جلسه آموزشی الزامی است.", nameof(lessonSessionId));
+
+        var cardex = new LessonCardex(lessonSessionId);
+        cardex.MarkAsCreated();
+        return cardex;
+    }
+
+    public void Complete(Guid completedByUserId, decimal sessionFee)
+    {
+        if (Status != LessonCardexStatus.Open)
+            throw new InvalidOperationException("فقط کارتکس باز قابل تکمیل است.");
+        if (completedByUserId == Guid.Empty)
+            throw new ArgumentException("ثبت‌کننده تکمیل کارتکس الزامی است.", nameof(completedByUserId));
+        if (sessionFee < 0)
+            throw new ArgumentOutOfRangeException(nameof(sessionFee), "هزینه جلسه نمی‌تواند منفی باشد.");
+
+        Status = LessonCardexStatus.Completed;
+        CompletedAtUtc = DateTime.UtcNow;
+        CompletedByUserId = completedByUserId;
+        SessionFee = sessionFee;
+        MarkAsUpdated();
+    }
+
+    public void Reopen(Guid reopenedByUserId, string reason)
+    {
+        if (Status != LessonCardexStatus.Completed)
+            throw new InvalidOperationException("فقط کارتکس تکمیل‌شده قابل بازگشایی است.");
+        if (reopenedByUserId == Guid.Empty)
+            throw new ArgumentException("کاربر بازگشایی‌کننده الزامی است.", nameof(reopenedByUserId));
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new ArgumentException("ثبت دلیل بازگشایی الزامی است.", nameof(reason));
+
+        Status = LessonCardexStatus.Open;
+        CompletedAtUtc = null;
+        CompletedByUserId = null;
+        MarkAsUpdated();
+    }
+
+    public void LinkInvoice(Guid invoiceId)
+    {
+        if (Status != LessonCardexStatus.Completed)
+            throw new InvalidOperationException("صدور فاکتور فقط برای کارتکس تکمیل‌شده مجاز است.");
+        if (invoiceId == Guid.Empty)
+            throw new ArgumentException("فاکتور معتبر الزامی است.", nameof(invoiceId));
+        if (InvoiceId.HasValue && InvoiceId.Value != invoiceId)
+            throw new InvalidOperationException("برای هر کارتکس فقط یک فاکتور قابل اتصال است.");
+
+        InvoiceId = invoiceId;
+        MarkAsUpdated();
+    }
+}
