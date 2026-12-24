@@ -27,7 +27,7 @@ public sealed record MyProfileDto(
     MyProfileRoleDto? Staff,
     IReadOnlyList<MyProfileBranchDto> Branches);
 
-public sealed record MyProfileRoleDto(Guid Id, string Code, int Status, string? SecondaryCode = null);
+public sealed record MyProfileRoleDto(Guid Id, string? Code, int Status, string? SecondaryCode = null);
 
 public sealed record MyProfileBranchDto(
     Guid Id,
