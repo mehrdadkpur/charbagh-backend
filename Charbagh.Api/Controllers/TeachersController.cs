@@ -117,6 +117,32 @@ public sealed class TeachersController : ControllerBase
             }));
     }
 
+    [HttpGet("public/instrument/{instrumentId:guid}")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetPublicTeachersForInstrument(Guid instrumentId, CancellationToken cancellationToken)
+    {
+        var instrumentExists = await _context.Instruments.AnyAsync(x => x.Id == instrumentId && x.IsActive, cancellationToken);
+        if (!instrumentExists) return NotFound();
+
+        var teachers = await _context.Teachers.AsNoTracking()
+            .Where(x => x.Status == TeacherStatus.Active &&
+                x.TeacherInstruments.Any(i => i.InstrumentId == instrumentId && i.IsActive))
+            .OrderBy(x => x.User.FirstName)
+            .ThenBy(x => x.User.LastName)
+            .Select(x => new
+            {
+                x.Id,
+                FirstName = x.User.FirstName,
+                LastName = x.User.LastName,
+                x.User.ProfileImageUrl,
+                x.ExperienceYears,
+                x.Biography
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(teachers);
+    }
+
     [HttpGet("public/{id:guid}")]
     [AllowAnonymous]
     public async Task<IActionResult> GetPublicTeacher(Guid id, CancellationToken cancellationToken)
