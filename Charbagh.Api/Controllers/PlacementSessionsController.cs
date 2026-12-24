@@ -109,6 +109,26 @@ public sealed class PlacementSessionsController : ControllerBase
         }
     }
 
+    [HttpPost("{id:guid}/cancel")]
+    [HasPermission("EnrollmentRequests", PermissionAction.Approve)]
+    public async Task<IActionResult> Cancel(Guid id, CancellationToken cancellationToken)
+    {
+        if (!await IsEducationManagerAsync(cancellationToken)) return Forbid();
+        var session = await _context.PlacementSessions.Include(x => x.EnrollmentRequest).ThenInclude(x => x.Student)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (session is null) return NotFound();
+        if (!_currentBranch.HasBranch || !await _context.UserBranches.AnyAsync(x =>
+            x.UserId == session.EnrollmentRequest.Student.UserId && x.BranchId == _currentBranch.BranchId &&
+            x.IsActive && x.Branch.IsActive, cancellationToken)) return Forbid();
+        try
+        {
+            session.Cancel();
+            await _context.SaveChangesAsync(cancellationToken);
+            return Ok(new { session.Id, session.Status });
+        }
+        catch (InvalidOperationException exception) { return Conflict(new { message = exception.Message }); }
+    }
+
     [HttpGet("teacher-mine")]
     public async Task<IActionResult> GetTeacherMine(CancellationToken cancellationToken)
     {
