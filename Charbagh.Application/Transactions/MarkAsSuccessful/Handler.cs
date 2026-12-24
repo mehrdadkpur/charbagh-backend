@@ -52,7 +52,16 @@ public sealed class MarkTransactionSuccessfulHandler
                     "Another pending or successful receipt transaction already exists for this payment.");
             }
 
-            transaction.Payment.Invoice.AddPayment(transaction.Amount);
+            var invoice = transaction.Payment.Invoice;
+            if (invoice.Description?.Contains(
+                "CB-INITIAL-ASSIGNMENT:", StringComparison.Ordinal) == true &&
+                transaction.Amount != invoice.RemainingAmount)
+            {
+                throw new InvalidOperationException(
+                    "The initial lesson invoice must be paid in full before the assignment can be activated.");
+            }
+
+            invoice.AddPayment(transaction.Amount);
         }
 
         if (transaction.Type == TransactionType.Refund)
