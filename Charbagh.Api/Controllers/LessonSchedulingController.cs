@@ -249,7 +249,12 @@ public sealed class LessonSchedulingController : ControllerBase
             x.Status == EnrollmentRequestStatus.Approved &&
             x.VisitStartAtUtc < slot.EndAtUtc && x.VisitEndAtUtc > slot.StartAtUtc,
             cancellationToken);
-        if (overlap || visitOverlap)
+        var placementOverlap = await _context.PlacementSessions.AnyAsync(x =>
+            (x.TeacherId == assignment.TeacherId || x.EnrollmentRequest.StudentId == assignment.StudentId || x.ClassroomId == slot.ClassroomId) &&
+            x.Status != PlacementSessionStatus.Cancelled && x.Status != PlacementSessionStatus.NoShow &&
+            x.StartAtUtc < slot.EndAtUtc && x.EndAtUtc > slot.StartAtUtc,
+            cancellationToken);
+        if (overlap || visitOverlap || placementOverlap)
             return Conflict(new { message = "این بازه با برنامه مدرس، اتاق یا جلسه مراجعه حضوری تداخل دارد." });
 
         if (assignment.SessionFee <= 0)
