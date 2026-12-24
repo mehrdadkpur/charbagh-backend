@@ -14,7 +14,7 @@ public sealed record StudentDetailsDto(
     string? Address,
     string? Nationality,
     string? Biography,
-    string StudentCode,
+    string? StudentCode,
     DateOnly RegistrationDate,
     StudentStatus Status,
     IReadOnlyList<StudentParentDetailsDto> Parents);
