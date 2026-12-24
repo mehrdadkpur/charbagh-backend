@@ -2212,7 +2212,6 @@ namespace Charbagh.Infrastructure.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("StudentCode")
-                        .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime?>("UpdatedAt")
