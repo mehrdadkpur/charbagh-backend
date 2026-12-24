@@ -111,8 +111,8 @@ public sealed class LessonSchedulingController : ControllerBase
     {
         if (!await IsEducationManagerAsync(cancellationToken)) return Forbid();
 
-        var from = DateTime.SpecifyKind(fromUtc ?? DateTime.UtcNow.Date.AddDays(-14), DateTimeKind.Utc);
-        var to = DateTime.SpecifyKind(toUtc ?? DateTime.UtcNow.Date.AddMonths(2), DateTimeKind.Utc);
+        var from = DateTime.SpecifyKind(fromUtc ?? DateTime.UtcNow.Date.AddDays(-60), DateTimeKind.Utc);
+        var to = DateTime.SpecifyKind(toUtc ?? DateTime.UtcNow.Date.AddDays(60), DateTimeKind.Utc);
         if (to <= from || (to - from).TotalDays > 120)
             return BadRequest(new { message = "بازه تقویم معتبر نیست؛ حداکثر بازه قابل دریافت ۱۲۰ روز است." });
 
