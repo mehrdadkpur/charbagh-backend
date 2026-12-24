@@ -75,7 +75,15 @@ public sealed class LessonCardexesController : ControllerBase
                     BookItemTitle = item.BookItem.Title,
                     item.FromReference,
                     item.ToReference,
-                    item.TeacherNote
+                    item.TeacherNote,
+                    Attachments = item.Attachments.OrderBy(file => file.UploadedAtUtc).Select(file => new
+                    {
+                        file.Id,
+                        file.OriginalFileName,
+                        file.ContentType,
+                        file.SizeBytes,
+                        file.UploadedAtUtc
+                    })
                 }),
                 PracticeAssignments = x.LessonSession.PracticeAssignments.Select(item => new
                 {
