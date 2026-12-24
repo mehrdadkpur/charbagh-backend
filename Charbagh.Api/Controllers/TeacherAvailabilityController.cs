@@ -58,7 +58,7 @@ public sealed class TeacherAvailabilityController : ControllerBase
             .Where(x => x.BranchId == _currentBranch.BranchId && x.StartAtUtc >= from && x.StartAtUtc < to && x.IsActive);
         if (isTeacherContext && teacherId.HasValue) query = query.Where(x => x.TeacherId == teacherId.Value);
         var slots = await query.OrderBy(x => x.StartAtUtc)
-            .Select(x => new { x.Id, x.StartAtUtc, x.EndAtUtc, x.IsBooked, x.Classroom.Name, x.ClassroomId,
+            .Select(x => new { x.Id, x.TeacherId, x.StartAtUtc, x.EndAtUtc, x.IsBooked, x.Classroom.Name, x.ClassroomId,
                 TeacherName = x.Teacher.User.FirstName + " " + x.Teacher.User.LastName })
             .ToListAsync(cancellationToken);
         return Ok(slots);
