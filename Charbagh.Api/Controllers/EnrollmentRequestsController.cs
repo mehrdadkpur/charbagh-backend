@@ -333,8 +333,12 @@ public sealed class EnrollmentRequestsController : ControllerBase
         var request = await _context.EnrollmentRequests.Include(x => x.Student).ThenInclude(x => x.User)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (request is null) return NotFound();
-        if (request.Status != EnrollmentRequestStatus.Approved || !request.VisitStartAtUtc.HasValue)
-            return Conflict(new { message = "ابتدا باید زمان مراجعه حضوری برای درخواست تعیین شده باشد." });
+        if (request.Status != EnrollmentRequestStatus.Approved)
+            return Conflict(new { message = "ابتدا باید نتیجه جلسه تعیین سطح توسط مسئول آموزش تأیید شود." });
+        var hasApprovedPlacement = await _context.PlacementSessions.AnyAsync(x =>
+            x.EnrollmentRequestId == request.Id && x.Status == PlacementSessionStatus.Approved, cancellationToken);
+        if (!hasApprovedPlacement)
+            return Conflict(new { message = "تکمیل پرونده پس از تأیید نتیجه جلسه تعیین سطح امکان‌پذیر است." });
         if (!await _context.UserBranches.AnyAsync(x => x.UserId == request.Student.UserId &&
             x.BranchId == _currentBranch.BranchId && x.IsActive && x.Branch.IsActive, cancellationToken)) return Forbid();
 
@@ -365,8 +369,10 @@ public sealed class EnrollmentRequestsController : ControllerBase
             if (isMinor)
                 await EnsureVerifiedParentRelationshipAsync(request.Student, studentUser, body, cancellationToken);
 
-            request.Student.Activate();
             request.CompleteInPersonIntake();
+            if (string.IsNullOrWhiteSpace(request.Student.StudentCode))
+                request.Student.AssignStudentCode(await _studentCodeGenerator.GenerateAsync(cancellationToken));
+            request.Student.Activate();
             await _context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return Ok(new { request.Id, request.IntakeCompletedAt, StudentId = request.StudentId });
