@@ -126,84 +126,14 @@ public sealed class LessonAssignmentsController : ControllerBase
     [HttpGet("{id:guid}/available-first-sessions")]
     public async Task<IActionResult> GetAvailableFirstSessions(Guid id, CancellationToken cancellationToken)
     {
-        if (!_currentBranch.HasBranch || !(await _ownershipGuard.IsStudentContextAsync(User, cancellationToken) || await _ownershipGuard.IsParentContextAsync(User, cancellationToken))) return Forbid();
-        var assignment = await _context.LessonAssignments.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == id && (x.Student.UserId == _currentUser.UserId || x.Student.StudentParents.Any(link => link.Parent.UserId == _currentUser.UserId && link.Parent.Status == ParentStatus.Active)) &&
-                x.Status == LessonAssignmentStatus.AwaitingFirstSession &&
-                x.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive), cancellationToken);
-        if (assignment is null) return NotFound();
-        var marker = "CB-INITIAL-ASSIGNMENT:" + assignment.Id.ToString("D");
-        var initialInvoicePaid = await _context.Invoices.AnyAsync(x => x.StudentId == assignment.StudentId &&
-            x.Description != null && x.Description.Contains(marker) && x.Status == InvoiceStatus.Paid, cancellationToken);
-        if (!initialInvoicePaid) return Conflict(new { message = "تا تأیید پرداخت فاکتور جلسه اول، امکان رزرو وجود ندارد." });
-
-        var slots = await _context.TeacherAvailabilitySlots.AsNoTracking()
-            .Where(x => x.TeacherId == assignment.TeacherId && x.BranchId == _currentBranch.BranchId &&
-                x.IsActive && !x.IsBooked && x.StartAtUtc > DateTime.UtcNow &&
-                x.Teacher.Status == TeacherStatus.Active && x.Classroom.IsActive && x.Classroom.BranchId == _currentBranch.BranchId)
-            .OrderBy(x => x.StartAtUtc)
-            .Select(x => new { x.Id, x.StartAtUtc, x.EndAtUtc, ClassroomName = x.Classroom.Name })
-            .ToListAsync(cancellationToken);
-        return Ok(slots);
+        return StatusCode(StatusCodes.Status410Gone, new { message = "رزرو زمان کلاس توسط هنرجو غیرفعال شده است؛ زمان‌بندی را مسئول آموزش انجام می‌دهد." });
     }
 
     [Authorize]
     [HttpPost("{id:guid}/book-first-session")]
     public async Task<IActionResult> BookFirstSession(Guid id, [FromBody] BookFirstLessonSessionRequest request, CancellationToken cancellationToken)
     {
-        if (!_currentBranch.HasBranch || request.SlotId == Guid.Empty) return BadRequest();
-        if (!(await _ownershipGuard.IsStudentContextAsync(User, cancellationToken) || await _ownershipGuard.IsParentContextAsync(User, cancellationToken))) return Forbid();
-        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-        var assignment = await _context.LessonAssignments
-            .FirstOrDefaultAsync(x => x.Id == id && (x.Student.UserId == _currentUser.UserId || x.Student.StudentParents.Any(link => link.Parent.UserId == _currentUser.UserId && link.Parent.Status == ParentStatus.Active)) &&
-                x.Status == LessonAssignmentStatus.AwaitingFirstSession &&
-                x.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive), cancellationToken);
-        if (assignment is null) return NotFound();
-        var marker = "CB-INITIAL-ASSIGNMENT:" + assignment.Id.ToString("D");
-        var initialInvoicePaid = await _context.Invoices.AnyAsync(x => x.StudentId == assignment.StudentId &&
-            x.Description != null && x.Description.Contains(marker) && x.Status == InvoiceStatus.Paid, cancellationToken);
-        if (!initialInvoicePaid) return Conflict(new { message = "تا تأیید پرداخت فاکتور جلسه اول، امکان رزرو وجود ندارد." });
-        if (await _context.LessonSessions.AnyAsync(x => x.LessonAssignmentId == assignment.Id && x.Status != LessonSessionStatus.Cancelled && x.Status != LessonSessionStatus.TeacherAbsent, cancellationToken))
-            return Conflict(new { message = "برای این تخصیص قبلاً جلسه‌ای رزرو شده است." });
-
-        var slot = await _context.TeacherAvailabilitySlots.AsNoTracking().FirstOrDefaultAsync(x =>
-            x.Id == request.SlotId && x.TeacherId == assignment.TeacherId && x.BranchId == _currentBranch.BranchId &&
-            x.IsActive && !x.IsBooked && x.StartAtUtc > DateTime.UtcNow &&
-            x.Teacher.Status == TeacherStatus.Active && x.Classroom.IsActive && x.Classroom.BranchId == _currentBranch.BranchId, cancellationToken);
-        if (slot is null) return Conflict(new { message = "این زمان دیگر در دسترس نیست؛ لطفاً زمان دیگری انتخاب کنید." });
-        var localSlotStart = ToTehranLocal(slot.StartAtUtc);
-        var localSlotEnd = ToTehranLocal(slot.EndAtUtc);
-        var scheduleConflict = await _context.LessonSessions.AnyAsync(x =>
-            (x.LessonAssignment.TeacherId == assignment.TeacherId || x.ClassroomId == slot.ClassroomId) &&
-            x.Status == LessonSessionStatus.Scheduled && x.SessionDate >= localSlotStart.Date &&
-            x.SessionDate < localSlotStart.Date.AddDays(1) && x.StartTime.HasValue && x.EndTime.HasValue &&
-            x.StartTime.Value < localSlotEnd.TimeOfDay && x.EndTime.Value > localSlotStart.TimeOfDay, cancellationToken);
-        var visitConflict = await _context.EnrollmentRequests.AnyAsync(x => x.VisitClassroomId == slot.ClassroomId &&
-            x.Status == EnrollmentRequestStatus.Approved && x.VisitStartAtUtc < slot.EndAtUtc &&
-            x.VisitEndAtUtc > slot.StartAtUtc, cancellationToken);
-        if (scheduleConflict || visitConflict)
-            return Conflict(new { message = "این بازه به دلیل تداخل برنامه مدرس یا اتاق دیگر قابل رزرو نیست." });
-
-        var reserved = await _context.TeacherAvailabilitySlots
-            .Where(x => x.Id == slot.Id && x.IsActive && !x.IsBooked)
-            .ExecuteUpdateAsync(update => update
-                .SetProperty(x => x.IsBooked, true)
-                .SetProperty(x => x.LessonAssignmentId, assignment.Id)
-                .SetProperty(x => x.UpdatedAt, DateTime.UtcNow), cancellationToken);
-        if (reserved != 1) return Conflict(new { message = "این زمان هم‌زمان توسط هنرجوی دیگری رزرو شد." });
-
-        var localStart = ToTehranLocal(slot.StartAtUtc);
-        var localEnd = ToTehranLocal(slot.EndAtUtc);
-        var duration = (int)(slot.EndAtUtc - slot.StartAtUtc).TotalMinutes;
-        var session = LessonSession.Create(assignment.Id, localStart.Date,
-            localStart.TimeOfDay, localEnd.TimeOfDay, duration, "جلسه اول؛ رزرو توسط هنرجو");
-        session.AssignClassroom(slot.ClassroomId);
-        _context.LessonSessions.Add(session);
-        await _context.SaveChangesAsync(cancellationToken);
-        await _context.TeacherAvailabilitySlots.Where(x => x.Id == slot.Id)
-            .ExecuteUpdateAsync(update => update.SetProperty(x => x.LessonSessionId, session.Id), cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return Ok(new { session.Id, session.SessionDate, session.StartTime, session.EndTime, session.DurationMinutes });
+        return StatusCode(StatusCodes.Status410Gone, new { message = "رزرو زمان کلاس توسط هنرجو غیرفعال شده است؛ زمان‌بندی را مسئول آموزش انجام می‌دهد." });
     }
 
     [Authorize]
