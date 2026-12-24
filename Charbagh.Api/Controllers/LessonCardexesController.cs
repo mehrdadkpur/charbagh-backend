@@ -231,15 +231,34 @@ public sealed class LessonCardexesController : ControllerBase
     [HasPermission("LessonCardexes", PermissionAction.Approve)]
     public async Task<IActionResult> Reopen(Guid id, ReopenLessonCardexRequest request, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Reason))
-            return BadRequest(new { message = "ثبت دلیل بازگشایی کارتکس الزامی است." });
+        if (!_currentBranch.HasBranch ||
+            await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) ||
+            await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken))
+            return Forbid();
 
+        if (request is null || string.IsNullOrWhiteSpace(request.Reason))
+            return BadRequest(new { message = "ثبت دلیل بازگشایی کارتکس الزامی است." });
+        if (request.Reason.Trim().Length > 1000)
+            return BadRequest(new { message = "دلیل بازگشایی نمی‌تواند بیشتر از ۱۰۰۰ نویسه باشد." });
+
+        var branchId = _currentBranch.BranchId;
         var cardex = await _context.LessonCardexes
             .Include(x => x.LessonSession)
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+            .FirstOrDefaultAsync(x =>
+                x.Id == id &&
+                x.LessonSession.LessonAssignment.Student.User.UserBranches.Any(b =>
+                    b.BranchId == branchId && b.IsActive && b.Branch.IsActive) &&
+                x.LessonSession.LessonAssignment.Teacher.User.UserBranches.Any(b =>
+                    b.BranchId == branchId && b.IsActive && b.Branch.IsActive),
+                cancellationToken);
         if (cardex is null) return NotFound();
         if (!await _ownershipGuard.CanAccessSessionAsync(cardex.LessonSessionId, User, cancellationToken))
             return NotFound();
+
+        // An issued invoice is a financial record and must never be silently detached or recalculated
+        // by reopening an educational cardex. Finance must resolve the invoice through its own workflow.
+        if (cardex.InvoiceId.HasValue)
+            return Conflict(new { message = "برای این کارتکس فاکتور صادر شده است؛ ابتدا وضعیت فاکتور باید از مسیر مالی تعیین تکلیف شود." });
 
         try
         {
