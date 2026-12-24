@@ -76,7 +76,7 @@ public sealed class PlacementSessionsController : ControllerBase
         var lessonConflict = await _context.LessonSessions.AnyAsync(x =>
             (x.ClassroomId == classroom.Id || x.LessonAssignment.TeacherId == teacher.Id) &&
             x.Status == LessonSessionStatus.Scheduled &&
-            x.SessionDate == DateOnly.FromDateTime(localStart) &&
+            x.SessionDate.Date == localStart.Date &&
             x.StartTime.HasValue && x.EndTime.HasValue &&
             x.StartTime.Value < localEnd.TimeOfDay && x.EndTime.Value > localStart.TimeOfDay,
             cancellationToken);
