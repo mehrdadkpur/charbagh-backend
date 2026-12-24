@@ -9,10 +9,9 @@ public sealed class CreateStudentHandler : IRequestHandler<CreateStudentCommand,
 {
     private readonly IStudentRepository _studentRepository;
     private readonly IUserRepository _userRepository;
-    private readonly IStudentCodeGenerator _studentCodeGenerator;
     private readonly IUnitOfWork _unitOfWork;
 
-    public CreateStudentHandler( IStudentRepository studentRepository, IUserRepository userRepository, IUnitOfWork unitOfWork, IStudentCodeGenerator studentCodeGenerator)
+    public CreateStudentHandler(IStudentRepository studentRepository, IUserRepository userRepository, IUnitOfWork unitOfWork)
     {
         _studentRepository = studentRepository;
         _userRepository = userRepository;
@@ -29,9 +28,7 @@ public sealed class CreateStudentHandler : IRequestHandler<CreateStudentCommand,
             throw new TeacherNotFoundException();
         }
 
-        var studentCode = await _studentCodeGenerator.GenerateAsync(cancellationToken);
-
-        var student = Student.Create( request.UserId, studentCode, request.RegistrationDate);
+        var student = Student.CreatePending(request.UserId, request.RegistrationDate);
 
         await _studentRepository.AddAsync( student, cancellationToken);
 
