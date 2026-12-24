@@ -147,6 +147,9 @@ public sealed class LessonContentsController : ControllerBase
         if (!await HasValidAttachmentSignature(file, extension, cancellationToken))
             return BadRequest(new { message = "محتوای فایل با پسوند اعلام‌شده مطابقت ندارد." });
 
+        var existingAttachmentCount = await _context.LessonContentAttachments.CountAsync(x => x.LessonContentId == id, cancellationToken);
+        if (existingAttachmentCount >= 10) return Conflict(new { message = "برای هر محتوای آموزشی حداکثر ۱۰ پیوست می‌توانید ثبت کنید." });
+
         var storageKey = Guid.NewGuid().ToString("N") + extension;
         var originalName = Path.GetFileName(file.FileName);
         if (originalName.Length > 255) originalName = originalName[..255];
