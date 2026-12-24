@@ -28,6 +28,76 @@ public sealed class LessonCardexesController : ControllerBase
         _currentUser = currentUser;
     }
 
+
+    [HttpGet]
+    [HasPermission("LessonCardexes", PermissionAction.View)]
+    public async Task<IActionResult> GetManagementList(
+        [FromQuery] string? search,
+        [FromQuery] int? status,
+        [FromQuery] int limit = 100,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_currentBranch.HasBranch ||
+            await _ownershipGuard.IsTeacherContextAsync(User, cancellationToken) ||
+            await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken))
+            return Forbid();
+
+        limit = Math.Clamp(limit, 1, 200);
+        var branchId = _currentBranch.BranchId;
+        var query = _context.LessonCardexes.AsNoTracking()
+            .Where(x =>
+                x.LessonSession.LessonAssignment.Student.User.UserBranches.Any(b =>
+                    b.BranchId == branchId && b.IsActive && b.Branch.IsActive) &&
+                x.LessonSession.LessonAssignment.Teacher.User.UserBranches.Any(b =>
+                    b.BranchId == branchId && b.IsActive && b.Branch.IsActive));
+
+        if (status.HasValue && Enum.IsDefined(typeof(LessonCardexStatus), status.Value))
+            query = query.Where(x => (int)x.Status == status.Value);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x =>
+                (x.LessonSession.LessonAssignment.Student.User.FirstName + " " +
+                 x.LessonSession.LessonAssignment.Student.User.LastName).Contains(term) ||
+                x.LessonSession.LessonAssignment.Student.StudentCode.Contains(term) ||
+                (x.LessonSession.LessonAssignment.Teacher.User.FirstName + " " +
+                 x.LessonSession.LessonAssignment.Teacher.User.LastName).Contains(term) ||
+                x.LessonSession.LessonAssignment.Instrument.Name.Contains(term));
+        }
+
+        var items = await query
+            .OrderByDescending(x => x.LessonSession.SessionDate)
+            .ThenByDescending(x => x.LessonSession.StartTime)
+            .Take(limit)
+            .Select(x => new
+            {
+                x.Id,
+                x.LessonSessionId,
+                Status = (int)x.Status,
+                x.CompletedAtUtc,
+                x.SessionFee,
+                StudentId = x.LessonSession.LessonAssignment.StudentId,
+                StudentName = x.LessonSession.LessonAssignment.Student.User.FirstName + " " +
+                    x.LessonSession.LessonAssignment.Student.User.LastName,
+                StudentCode = x.LessonSession.LessonAssignment.Student.StudentCode,
+                TeacherName = x.LessonSession.LessonAssignment.Teacher.User.FirstName + " " +
+                    x.LessonSession.LessonAssignment.Teacher.User.LastName,
+                InstrumentName = x.LessonSession.LessonAssignment.Instrument.Name,
+                SessionDate = x.LessonSession.SessionDate,
+                x.LessonSession.StartTime,
+                x.LessonSession.EndTime,
+                SessionStatus = (int)x.LessonSession.Status,
+                InvoiceStatus = x.Invoice == null ? (int?)null : (int?)x.Invoice.Status,
+                InvoiceTotal = x.Invoice == null ? (decimal?)null : x.Invoice.TotalAmount,
+                LastAuditAtUtc = x.Audits.OrderByDescending(a => a.OccurredAtUtc)
+                    .Select(a => (DateTime?)a.OccurredAtUtc).FirstOrDefault()
+            })
+            .ToListAsync(cancellationToken);
+
+        return Ok(items);
+    }
+
     [HttpGet("session/{lessonSessionId:guid}")]
     [HasPermission("LessonCardexes", PermissionAction.View)]
     public async Task<IActionResult> GetBySession(Guid lessonSessionId, CancellationToken cancellationToken)
