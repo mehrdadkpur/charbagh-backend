@@ -96,6 +96,10 @@ public sealed class PlacementSessionsController : ControllerBase
                 request.Review(EnrollmentRequestStatus.Reviewing, "جلسه تعیین سطح در حال برنامه‌ریزی است.", _currentUser.UserId);
             var session = PlacementSession.Schedule(request.Id, teacher.Id, classroom.Id, start, end, _currentUser.UserId);
             await _context.PlacementSessions.AddAsync(session, cancellationToken);
+            QueueNotification(request.Student.UserId, "PlacementScheduled", "جلسه تعیین سطح شما برنامه‌ریزی شد",
+                $"جلسه تعیین سطح ساز {request.Instrument.Name} در زمان اعلام‌شده برنامه‌ریزی شد.", "/profile/requests");
+            QueueNotification(teacher.UserId, "PlacementScheduled", "جلسه تعیین سطح جدید",
+                $"جلسه تعیین سطح برای {request.Student.User.FullName} برنامه‌ریزی شد.", "/teacher/placement-sessions");
             await _context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return CreatedAtAction(nameof(GetTeacherMine), new { }, new
@@ -130,6 +134,12 @@ public sealed class PlacementSessionsController : ControllerBase
         try
         {
             session.Cancel();
+            var teacherUserId = await _context.Teachers.Where(x => x.Id == session.TeacherId)
+                .Select(x => x.UserId).FirstAsync(cancellationToken);
+            QueueNotification(session.EnrollmentRequest.Student.UserId, "PlacementCancelled", "جلسه تعیین سطح لغو شد",
+                "جلسه تعیین سطح شما لغو شده است. آموزشگاه زمان جدید را اطلاع‌رسانی خواهد کرد.", "/profile/requests");
+            QueueNotification(teacherUserId, "PlacementCancelled", "جلسه تعیین سطح لغو شد",
+                $"جلسه تعیین سطح هنرجو {session.EnrollmentRequest.Student.User.FullName} لغو شد.", "/teacher/placement-sessions");
             await _context.SaveChangesAsync(cancellationToken);
             return Ok(new { session.Id, session.Status });
         }
@@ -170,6 +180,13 @@ public sealed class PlacementSessionsController : ControllerBase
         try
         {
             session.SubmitAssessment(body.AssessedLevel, body.Notes);
+            var managerIds = await _context.UserBranchRoles
+                .Where(x => x.UserBranch.BranchId == _currentBranch.BranchId && x.UserBranch.IsActive &&
+                    x.IsActive && x.Role.IsActive && x.Role.Name == "EducationManager")
+                .Select(x => x.UserBranch.UserId).Distinct().ToListAsync(cancellationToken);
+            foreach (var managerId in managerIds)
+                QueueNotification(managerId, "PlacementAssessmentSubmitted", "ارزیابی تعیین سطح آماده بررسی است",
+                    $"مدرس نتیجه تعیین سطح {session.Id} را ثبت کرده است.", "/dashboard/enrollment-requests");
             await _context.SaveChangesAsync(cancellationToken);
             return Ok(new { session.Id, session.Status, session.AssessedLevel, session.AssessedAtUtc });
         }
@@ -196,6 +213,16 @@ public sealed class PlacementSessionsController : ControllerBase
             if (body.Approved)
                 session.EnrollmentRequest.Review(EnrollmentRequestStatus.Approved,
                     body.ReviewNotes ?? "نتیجه جلسه تعیین سطح تأیید شد. پرونده هنرجو را تکمیل کنید.", _currentUser.UserId);
+            var teacherUserId = await _context.Teachers.Where(x => x.Id == session.TeacherId)
+                .Select(x => x.UserId).FirstAsync(cancellationToken);
+            QueueNotification(session.EnrollmentRequest.Student.UserId, "PlacementReviewed",
+                body.Approved ? "نتیجه تعیین سطح تأیید شد" : "نتیجه تعیین سطح نیازمند اصلاح است",
+                body.Approved ? "نتیجه تعیین سطح شما تأیید شد. برای تکمیل پرونده با آموزشگاه در ارتباط باشید."
+                    : (body.ReviewNotes ?? "نتیجه تعیین سطح برای اصلاح به مدرس بازگردانده شد."), "/profile/requests");
+            QueueNotification(teacherUserId, "PlacementReviewed",
+                body.Approved ? "ارزیابی تعیین سطح تأیید شد" : "ارزیابی نیازمند اصلاح است",
+                body.Approved ? "مسئول آموزش نتیجه تعیین سطح را تأیید کرد."
+                    : (body.ReviewNotes ?? "مسئول آموزش درخواست اصلاح ارزیابی را ثبت کرد."), "/teacher/placement-sessions");
             await _context.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return Ok(new { session.Id, session.Status, session.ReviewNotes, session.ReviewedAtUtc });
@@ -210,6 +237,11 @@ public sealed class PlacementSessionsController : ControllerBase
             await transaction.RollbackAsync(cancellationToken);
             return BadRequest(new { message = exception.Message });
         }
+    }
+
+    private void QueueNotification(Guid userId, string type, string title, string message, string? targetUrl)
+    {
+        _context.UserNotifications.Add(UserNotification.Create(userId, type, title, message, targetUrl));
     }
 
     private async Task<bool> IsCurrentTeacherAsync(CancellationToken cancellationToken)
