@@ -171,9 +171,9 @@ public sealed class LessonSessionsController : ControllerBase
         var result = await _mediator.Send(new SetTeachingLessonSessionCommand(id), cancellationToken);
 
         var assignment = session.LessonAssignment;
-        cardex.Complete(_currentUser.UserId, assignment.SessionFee);
+        cardex.SetSessionFee(assignment.SessionFee);
         _context.LessonCardexAudits.Add(LessonCardexAudit.Create(
-            cardex.Id, "Completed", null, _currentUser.UserId));
+            cardex.Id, "LessonEnded", null, _currentUser.UserId));
         var isPaidInitialSession = assignment.Status == LessonAssignmentStatus.AwaitingFirstSession;
         if (isPaidInitialSession)
         {
