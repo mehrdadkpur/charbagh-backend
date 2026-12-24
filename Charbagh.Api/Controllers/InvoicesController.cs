@@ -91,7 +91,8 @@ public sealed class InvoicesController : ControllerBase
                                 Status = (int)transaction.Status,
                                 transaction.Amount,
                                 transaction.TransactionDate,
-                                transaction.ReferenceNumber
+                                transaction.ReferenceNumber,
+                                transaction.Description
                             })
                     })
             })
