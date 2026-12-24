@@ -9,7 +9,7 @@ public sealed class RolePermissionSeeder
     private static readonly IReadOnlyDictionary<string, string[]> RoleModules =
         new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
-            ["BranchManager"] = ["Users", "Branches", "UserBranches", "Teachers", "Students", "EnrollmentRequests", "Parents", "Staff", "StudentParents", "TeacherInstruments", "InstrumentCategories", "Instruments", "Books", "BookItems", "LessonAssignments", "TeachingPlans", "LessonSessions", "LessonContents", "Attendance", "PracticeAssignments", "Evaluations", "EducationServices", "ServicePrices", "Invoices", "InvoiceItems", "Payments", "PaymentMethods", "Transactions", "Discounts", "DiscountTypes", "Expenses", "Contacts", "Reports"],
+            ["BranchManager"] = ["Users", "Branches", "UserBranches", "Teachers", "Students", "EnrollmentRequests", "Parents", "Staff", "StudentParents", "TeacherInstruments", "InstrumentCategories", "Instruments", "Books", "BookItems", "LessonAssignments", "TeachingPlans", "LessonSessions", "LessonCardexes", "LessonContents", "Attendance", "PracticeAssignments", "Evaluations", "EducationServices", "ServicePrices", "Invoices", "InvoiceItems", "Payments", "PaymentMethods", "Transactions", "Discounts", "DiscountTypes", "Expenses", "Contacts", "Reports"],
             ["EducationManager"] = ["Teachers", "Students", "EnrollmentRequests", "Parents", "StudentParents", "TeacherInstruments", "InstrumentCategories", "Instruments", "Books", "BookItems", "LessonAssignments", "TeachingPlans", "LessonSessions", "LessonContents", "Attendance", "PracticeAssignments", "Evaluations", "Invoices"],
             ["Teacher"] = ["Teachers", "Students", "LessonAssignments", "TeachingPlans", "LessonSessions", "LessonContents", "Attendance", "PracticeAssignments", "Evaluations"],
             ["Student"] = [],
@@ -62,7 +62,7 @@ public sealed class RolePermissionSeeder
             {
                 "Teachers" or "Students" or "LessonAssignments" => action == PermissionAction.View,
                 "TeachingPlans" => action is PermissionAction.View or PermissionAction.Update,
-                "LessonSessions" or "LessonContents" or "Attendance" or "PracticeAssignments" or "Evaluations"
+                "LessonSessions" or "LessonCardexes" or "LessonContents" or "Attendance" or "PracticeAssignments" or "Evaluations"
                     => action is PermissionAction.View or PermissionAction.Create or PermissionAction.Update,
                 _ => false
             };
@@ -73,7 +73,7 @@ public sealed class RolePermissionSeeder
             if (module == "Invoices")
                 return action is PermissionAction.View or PermissionAction.Create;
             if (action == PermissionAction.Approve)
-                return module is "EnrollmentRequests" or "Evaluations";
+                return module is "EnrollmentRequests" or "Evaluations" or "LessonCardexes";
             return action is PermissionAction.View or PermissionAction.Create or PermissionAction.Update;
         }
 
@@ -97,7 +97,7 @@ public sealed class RolePermissionSeeder
             if (module == "Reports" && action == PermissionAction.Export)
                 return true;
             if (action == PermissionAction.Approve)
-                return module is "EnrollmentRequests" or "Expenses";
+                return module is "EnrollmentRequests" or "Expenses" or "LessonCardexes";
             return action is PermissionAction.View or PermissionAction.Create or PermissionAction.Update;
         }
 
