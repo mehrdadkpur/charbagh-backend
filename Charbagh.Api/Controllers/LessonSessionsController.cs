@@ -256,12 +256,11 @@ public sealed class LessonSessionsController : ControllerBase
         if (session is null) return NotFound();
         if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessAssignmentAsync(session.LessonAssignmentId, User, cancellationToken)) return NotFound();
-        var isUnstartedFirstSession = session.LessonAssignment.Status == LessonAssignmentStatus.AwaitingFirstSession;
         var result = await _mediator.Send(new CancelLessonSessionCommand(id), cancellationToken);
-        if (isUnstartedFirstSession)
+        var slot = await _context.TeacherAvailabilitySlots.FirstOrDefaultAsync(x => x.LessonSessionId == id, cancellationToken);
+        if (slot is not null)
         {
-            var slot = await _context.TeacherAvailabilitySlots.FirstOrDefaultAsync(x => x.LessonSessionId == id, cancellationToken);
-            if (slot is not null) slot.Release(session.LessonAssignmentId, session.Id);
+            slot.Release(session.LessonAssignmentId, session.Id);
             await _context.SaveChangesAsync(cancellationToken);
         }
         await transaction.CommitAsync(cancellationToken);
