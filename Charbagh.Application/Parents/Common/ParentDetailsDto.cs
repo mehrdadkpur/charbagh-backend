@@ -16,7 +16,7 @@ public sealed record ParentStudentDetailsDto(
     Guid StudentId,
     string FirstName,
     string LastName,
-    string StudentCode,
+    string? StudentCode,
     DateOnly? BirthDate,
     string? ProfileImageUrl,
     StudentStatus Status,
