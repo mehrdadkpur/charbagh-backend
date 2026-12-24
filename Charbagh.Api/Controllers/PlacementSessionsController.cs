@@ -39,7 +39,7 @@ public sealed class PlacementSessionsController : ControllerBase
         if (start <= DateTime.UtcNow) return BadRequest(new { message = "زمان جلسه تعیین سطح باید در آینده باشد." });
 
         await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
-        var request = await _context.EnrollmentRequests.Include(x => x.Student)
+        var request = await _context.EnrollmentRequests.Include(x => x.Student).ThenInclude(x => x.User).Include(x => x.Instrument)
             .FirstOrDefaultAsync(x => x.Id == body.EnrollmentRequestId, cancellationToken);
         if (request is null) return NotFound(new { message = "درخواست ثبت‌نام پیدا نشد." });
         if (request.Status is EnrollmentRequestStatus.Rejected or EnrollmentRequestStatus.Approved or EnrollmentRequestStatus.ConvertedToAssignment)
@@ -125,7 +125,7 @@ public sealed class PlacementSessionsController : ControllerBase
     public async Task<IActionResult> Cancel(Guid id, CancellationToken cancellationToken)
     {
         if (!await IsEducationManagerAsync(cancellationToken)) return Forbid();
-        var session = await _context.PlacementSessions.Include(x => x.EnrollmentRequest).ThenInclude(x => x.Student)
+        var session = await _context.PlacementSessions.Include(x => x.EnrollmentRequest).ThenInclude(x => x.Student).ThenInclude(x => x.User)
             .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
         if (session is null) return NotFound();
         if (!_currentBranch.HasBranch || !await _context.UserBranches.AnyAsync(x =>
