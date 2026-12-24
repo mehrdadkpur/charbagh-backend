@@ -1,5 +1,6 @@
 ﻿using Charbagh.Api.Authorization;
 using Charbagh.Domain.Enums;
+using Charbagh.Domain.Entities.Identity;
 using Charbagh.Application.Abstractions.Security;
 using Charbagh.Infrastructure.Persistence.Context;
 using Microsoft.EntityFrameworkCore;
@@ -154,6 +155,10 @@ public sealed class TransactionsController : ControllerBase
                             branch.Branch.IsActive), cancellationToken);
                 if (!belongsToCurrentBranch)
                     return NotFound();
+        var wasPendingReceipt = await _context.Transactions.AsNoTracking().AnyAsync(x =>
+            x.Id == id && x.Type == TransactionType.PaymentReceived &&
+            x.Status == TransactionStatus.Pending, cancellationToken);
+
         await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var result = await _sender.Send(new MarkTransactionSuccessfulCommand(id), cancellationToken);
 
@@ -183,6 +188,16 @@ public sealed class TransactionsController : ControllerBase
             }
         }
 
+        if (wasPendingReceipt)
+        {
+            await QueueReceiptOutcomeNotificationsAsync(
+                id,
+                "PaymentReceiptApproved",
+                "پرداخت شما تأیید شد",
+                null,
+                cancellationToken);
+        }
+
         await dbTransaction.CommitAsync(cancellationToken);
         return Ok(result);
     }
@@ -206,12 +221,34 @@ public sealed class TransactionsController : ControllerBase
                             branch.Branch.IsActive), cancellationToken);
                 if (!belongsToCurrentBranch)
                     return NotFound();
+        var pendingReceipt = await _context.Transactions.AsNoTracking()
+            .Where(x => x.Id == id)
+            .Select(x => new { x.Type, x.Status })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (pendingReceipt is null)
+            return NotFound();
+        if (pendingReceipt.Type == TransactionType.PaymentReceived &&
+            pendingReceipt.Status == TransactionStatus.Pending &&
+            string.IsNullOrWhiteSpace(description))
+            return BadRequest(new { message = "برای رد رسید پرداخت، ثبت دلیل الزامی است." });
+
         await using var dbTransaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var result = await _sender.Send(
             new MarkTransactionFailedCommand(
                 id,
                 description),
             cancellationToken);
+        if (pendingReceipt.Type == TransactionType.PaymentReceived &&
+            pendingReceipt.Status == TransactionStatus.Pending)
+        {
+            await QueueReceiptOutcomeNotificationsAsync(
+                id,
+                "PaymentReceiptRejected",
+                "رسید پرداخت تأیید نشد",
+                description,
+                cancellationToken);
+        }
+
         await dbTransaction.CommitAsync(cancellationToken);
 
         return Ok(result);
@@ -232,4 +269,50 @@ public sealed class TransactionsController : ControllerBase
 
         return Ok(result);
     }
+    private async Task QueueReceiptOutcomeNotificationsAsync(
+        Guid transactionId,
+        string notificationType,
+        string title,
+        string? rejectionReason,
+        CancellationToken cancellationToken)
+    {
+        var receipt = await _context.Transactions
+            .Include(x => x.Payment)
+                .ThenInclude(x => x.Invoice)
+                    .ThenInclude(x => x.Student)
+                        .ThenInclude(x => x.StudentParents)
+                            .ThenInclude(x => x.Parent)
+            .FirstOrDefaultAsync(x => x.Id == transactionId, cancellationToken);
+
+        if (receipt is null || receipt.Type != TransactionType.PaymentReceived)
+            return;
+
+        var student = receipt.Payment.Invoice.Student;
+        var invoiceLabel = string.IsNullOrWhiteSpace(receipt.Payment.Invoice.Description)
+            ? "فاکتور آموزشی"
+            : receipt.Payment.Invoice.Description
+                .Split('|', StringSplitOptions.TrimEntries)[0];
+
+        var message = notificationType == "PaymentReceiptApproved"
+            ? $"وصول مبلغ {receipt.Amount:N0} تومان برای {invoiceLabel} تأیید شد."
+            : $"رسید پرداخت به مبلغ {receipt.Amount:N0} تومان برای {invoiceLabel} تأیید نشد. دلیل: {rejectionReason?.Trim()}";
+
+        var recipients = student.StudentParents
+            .Where(link => link.Parent.Status == ParentStatus.Active)
+            .Select(link => link.Parent.UserId)
+            .Append(student.UserId)
+            .Where(userId => userId != Guid.Empty)
+            .Distinct();
+
+        foreach (var recipientId in recipients)
+        {
+            _context.UserNotifications.Add(UserNotification.Create(
+                recipientId,
+                notificationType,
+                title,
+                message,
+                "/profile/invoices"));
+        }
+    }
+
 }
