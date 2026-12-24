@@ -3453,7 +3453,6 @@ namespace Charbagh.Infrastructure.Migrations
                     b.Navigation("Invoice");
                     b.Navigation("LessonSession");
                     b.Navigation("CompletedByUser");
-                    b.Navigation("Audits");
                 });
 
             modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.LessonCardexAudit", b =>
@@ -3464,6 +3463,11 @@ namespace Charbagh.Infrastructure.Migrations
                         .WithMany().HasForeignKey("PerformedByUserId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.Navigation("LessonCardex");
                     b.Navigation("PerformedByUser");
+                });
+
+            modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.LessonCardex", b =>
+                {
+                    b.Navigation("Audits");
                 });
 
 #pragma warning restore 612, 618
