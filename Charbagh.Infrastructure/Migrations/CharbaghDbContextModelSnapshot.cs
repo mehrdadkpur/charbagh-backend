@@ -1778,6 +1778,33 @@ namespace Charbagh.Infrastructure.Migrations
                     b.ToTable("Permissions", (string)null);
                 });
 
+            modelBuilder.Entity("Charbagh.Domain.Entities.Identity.UserNotification", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
+                    b.Property<bool>("IsRead").HasColumnType("bit");
+                    b.Property<string>("Message").IsRequired().HasMaxLength(1000).HasColumnType("nvarchar(1000)");
+                    b.Property<DateTime?>("ReadAtUtc").HasColumnType("datetime2");
+                    b.Property<string>("TargetUrl").HasMaxLength(500).HasColumnType("nvarchar(500)");
+                    b.Property<string>("Title").IsRequired().HasMaxLength(160).HasColumnType("nvarchar(160)");
+                    b.Property<string>("Type").IsRequired().HasMaxLength(60).HasColumnType("nvarchar(60)");
+                    b.Property<DateTime?>("UpdatedAt").HasColumnType("datetime2");
+                    b.Property<Guid>("UserId").HasColumnType("uniqueidentifier");
+                    b.HasKey("Id");
+                    b.HasIndex("UserId", "CreatedAt");
+                    b.HasIndex("UserId", "IsRead", "CreatedAt");
+                    b.ToTable("UserNotifications", (string)null);
+                });
+
+            modelBuilder.Entity("Charbagh.Domain.Entities.Identity.UserNotification", b =>
+                {
+                    b.HasOne("Charbagh.Domain.Entities.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Charbagh.Domain.Entities.Identity.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
