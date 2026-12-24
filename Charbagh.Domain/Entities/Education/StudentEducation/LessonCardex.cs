@@ -74,8 +74,8 @@ public sealed class LessonCardex : BaseEntity
 
     public void LinkInvoice(Guid invoiceId)
     {
-        if (Status != LessonCardexStatus.Completed)
-            throw new InvalidOperationException("صدور فاکتور فقط برای کارتکس تکمیل‌شده مجاز است.");
+        if (!SessionFee.HasValue)
+            throw new InvalidOperationException("هزینه جلسه باید پیش از اتصال فاکتور ثبت شود.");
         if (invoiceId == Guid.Empty)
             throw new ArgumentException("فاکتور معتبر الزامی است.", nameof(invoiceId));
         if (InvoiceId.HasValue && InvoiceId.Value != invoiceId)
