@@ -671,7 +671,15 @@ public sealed class LessonAssignmentsController : ControllerBase
                                 Type = (int)c.Type,
                                 c.FromReference,
                                 c.ToReference,
-                                c.TeacherNote
+                                c.TeacherNote,
+                                Attachments = c.Attachments.OrderBy(file => file.UploadedAtUtc).Select(file => new
+                                {
+                                    file.Id,
+                                    file.OriginalFileName,
+                                    file.ContentType,
+                                    file.SizeBytes,
+                                    file.UploadedAtUtc
+                                })
                             }),
                         Evaluation = s.Evaluation == null ? null : new
                         {
