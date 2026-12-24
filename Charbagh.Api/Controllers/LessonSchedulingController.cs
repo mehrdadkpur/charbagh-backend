@@ -67,10 +67,12 @@ public sealed class LessonSchedulingController : ControllerBase
         var queue = new List<object>();
         foreach (var item in assignments)
         {
-            var canSchedule = true;
-            string? blockedReason = null;
+            var canSchedule = await _context.TeacherInstruments.AnyAsync(x =>
+                x.TeacherId == item.TeacherId && x.InstrumentId == item.InstrumentId && x.IsActive,
+                cancellationToken);
+            string? blockedReason = canSchedule ? null : "تخصص این ساز برای مدرس غیرفعال شده است.";
 
-            if (item.Status == (int)LessonAssignmentStatus.AwaitingFirstSession)
+            if (canSchedule && item.Status == (int)LessonAssignmentStatus.AwaitingFirstSession)
             {
                 var marker = "CB-INITIAL-ASSIGNMENT:" + item.Id.ToString("D");
                 canSchedule = await _context.Invoices.AnyAsync(x =>
@@ -78,7 +80,7 @@ public sealed class LessonSchedulingController : ControllerBase
                     x.Description.Contains(marker) && x.Status == InvoiceStatus.Paid, cancellationToken);
                 if (!canSchedule) blockedReason = "فاکتور جلسه اول هنوز تسویه نشده است.";
             }
-            else if (item.LastSession is not null)
+            else if (canSchedule && item.LastSession is not null)
             {
                 if (item.LastSession.Status == (int)LessonSessionStatus.Scheduled)
                 {
@@ -125,6 +127,11 @@ public sealed class LessonSchedulingController : ControllerBase
         if (assignment is null) return NotFound(new { message = "تخصیص فعال و متعلق به شعبه جاری پیدا نشد." });
         if (assignment.Teacher.Status != TeacherStatus.Active)
             return Conflict(new { message = "مدرس این تخصیص فعال نیست." });
+        var teacherSupportsInstrument = await _context.TeacherInstruments.AnyAsync(x =>
+            x.TeacherId == assignment.TeacherId && x.InstrumentId == assignment.InstrumentId && x.IsActive,
+            cancellationToken);
+        if (!teacherSupportsInstrument)
+            return Conflict(new { message = "تخصص فعال این ساز برای مدرس ثبت نشده است." });
 
         if (assignment.Status == LessonAssignmentStatus.AwaitingFirstSession)
         {
