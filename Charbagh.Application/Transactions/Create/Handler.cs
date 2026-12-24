@@ -70,7 +70,21 @@ public sealed class CreateTransactionHandler
             if (hasActiveReceipt)
             {
                 throw new InvalidOperationException(
-                    "A pending or successful receipt transaction already exists for this payment.");
+                    "An active receipt transaction already exists for this payment.");
+            }
+
+            var invoicePayments = await _paymentRepository.GetByInvoiceIdAsync(
+                payment.InvoiceId,
+                cancellationToken);
+            var hasPendingInvoiceReceipt = invoicePayments
+                .SelectMany(x => x.Transactions)
+                .Any(x => x.Type == TransactionType.PaymentReceived &&
+                    x.Status == TransactionStatus.Pending);
+
+            if (hasPendingInvoiceReceipt)
+            {
+                throw new InvalidOperationException(
+                    "Another receipt for this invoice is already waiting for approval.");
             }
 
             if (request.Amount != payment.Amount)
@@ -83,6 +97,14 @@ public sealed class CreateTransactionHandler
             {
                 throw new InvalidOperationException(
                     "Receipt transaction amount exceeds the invoice remaining amount.");
+            }
+
+            if (payment.Invoice.Description?.Contains(
+                "CB-INITIAL-ASSIGNMENT:", StringComparison.Ordinal) == true &&
+                request.Amount != payment.Invoice.RemainingAmount)
+            {
+                throw new InvalidOperationException(
+                    "The initial lesson invoice must be paid in full before the assignment can be activated.");
             }
         }
 
