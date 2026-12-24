@@ -90,20 +90,7 @@ public sealed class LessonSessionsController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create(CreateLessonSessionCommand command, CancellationToken cancellationToken)
     {
-        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
-        if (!await _ownershipGuard.CanAccessAssignmentAsync(command.LessonAssignmentId, User, cancellationToken)) return NotFound();
-        var assignment = await _context.LessonAssignments.FirstOrDefaultAsync(x => x.Id == command.LessonAssignmentId, cancellationToken);
-        if (assignment is null) return NotFound();
-        if (assignment.Status is not (LessonAssignmentStatus.Active or LessonAssignmentStatus.Suspended))
-            return Conflict(new { message = "جلسه فقط پس از پرداخت جلسه اول و فعال‌شدن تخصیص قابل برنامه‌ریزی است." });
-        var result = await _mediator.Send(command, cancellationToken);
-        if (!await _context.LessonCardexes.AnyAsync(x => x.LessonSessionId == result.Id, cancellationToken))
-        {
-            _context.LessonCardexes.Add(LessonCardex.Create(result.Id));
-            await _context.SaveChangesAsync(cancellationToken);
-        }
-
-        return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
+        return StatusCode(StatusCodes.Status410Gone, new { message = "ایجاد جلسه فقط از مسیر زمان‌بندی مسئول آموزش و با انتخاب بازه آزاد انجام می‌شود." });
     }
 
     [Authorize]
@@ -319,15 +306,6 @@ public sealed class LessonSessionsController : ControllerBase
     [HttpPut("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, UpdateLessonSessionCommand command, CancellationToken cancellationToken)
     {
-        if (id != command.Id) return BadRequest();
-        var existing = await _context.LessonSessions.Include(x => x.LessonAssignment)
-            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
-        if (existing is null) return NotFound();
-        if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
-        if (!await _ownershipGuard.CanAccessAssignmentAsync(existing.LessonAssignmentId, User, cancellationToken)) return NotFound();
-        if (existing.LessonAssignment.Status is not (LessonAssignmentStatus.Active or LessonAssignmentStatus.Suspended))
-            return Conflict(new { message = "جلسه تخصیص در مرحله پذیرش یا پرداخت قابل ویرایش نیست." });
-        var result = await _mediator.Send(command, cancellationToken);
-        return Ok(result);
+        return StatusCode(StatusCodes.Status410Gone, new { message = "تغییر زمان جلسه باید از گردش زمان‌بندی مسئول آموزش انجام شود." });
     }
 }
