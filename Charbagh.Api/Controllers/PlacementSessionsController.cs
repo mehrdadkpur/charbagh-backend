@@ -160,7 +160,7 @@ public sealed class PlacementSessionsController : ControllerBase
     public async Task<IActionResult> SubmitAssessment(Guid id, [FromBody] SubmitPlacementAssessmentRequest body, CancellationToken cancellationToken)
     {
         if (!await IsCurrentTeacherAsync(cancellationToken)) return Forbid();
-        var teacherId = await _context.Teachers.Where(x => x.UserId == _currentUser.UserId)
+        var teacherId = await _context.Teachers.Where(x => x.UserId == _currentUser.UserId && x.Status == TeacherStatus.Active)
             .Select(x => (Guid?)x.Id).FirstOrDefaultAsync(cancellationToken);
         if (!teacherId.HasValue) return Forbid();
 
