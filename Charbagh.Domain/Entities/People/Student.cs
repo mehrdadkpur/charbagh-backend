@@ -43,6 +43,7 @@ namespace Charbagh.Domain.Entities.People
         {
             if (string.IsNullOrWhiteSpace(studentCode)) throw new ArgumentException("Student code is required.", nameof(studentCode));
             if (!string.IsNullOrWhiteSpace(StudentCode)) throw new InvalidOperationException("Student code is immutable once assigned.");
+            StudentCode = studentCode.Trim();
             MarkAsUpdated();
         }
 
