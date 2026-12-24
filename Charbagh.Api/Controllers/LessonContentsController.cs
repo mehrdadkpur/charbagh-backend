@@ -35,6 +35,7 @@ public sealed class LessonContentsController : ControllerBase
     {
         if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessSessionAsync(command.LessonSessionId, User, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanEditSessionCardexAsync(command.LessonSessionId, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         var result = await _mediator.Send(command, cancellationToken);
         return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
     }
@@ -63,6 +64,7 @@ public sealed class LessonContentsController : ControllerBase
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
     {
         if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanEditLessonContentCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         var result = await _mediator.Send(new GetLessonContentByIdQuery(id), cancellationToken);
         return Ok(result);
     }
@@ -73,6 +75,7 @@ public sealed class LessonContentsController : ControllerBase
     {
         if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanEditLessonContentCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         var result = await _mediator.Send(new SetTeachingLessonContentTypeCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -82,8 +85,10 @@ public sealed class LessonContentsController : ControllerBase
     public async Task<IActionResult> SetPractice(Guid id, CancellationToken cancellationToken)
     {
         if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanEditLessonContentCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanEditLessonContentCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         var result = await _mediator.Send(new SetPracticeLessonContentTypeCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -93,8 +98,10 @@ public sealed class LessonContentsController : ControllerBase
     public async Task<IActionResult> SetPerformance(Guid id, CancellationToken cancellationToken)
     {
         if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanEditLessonContentCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanEditLessonContentCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         var result = await _mediator.Send(new SetPerformanceLessonContentTypeCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -104,8 +111,10 @@ public sealed class LessonContentsController : ControllerBase
     public async Task<IActionResult> SetReview(Guid id, CancellationToken cancellationToken)
     {
         if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanEditLessonContentCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanEditLessonContentCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         var result = await _mediator.Send(new SetReviewLessonContentTypeCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -119,6 +128,7 @@ public sealed class LessonContentsController : ControllerBase
 
         if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
+        if (!await _ownershipGuard.CanEditLessonContentCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         var result = await _mediator.Send(command, cancellationToken);
         return Ok(result);
     }
