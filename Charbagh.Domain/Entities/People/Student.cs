@@ -6,7 +6,7 @@ namespace Charbagh.Domain.Entities.People
 {
     public class Student : PersonProfile
     {
-        public string StudentCode { get; private set; } = null!;
+        public string? StudentCode { get; private set; }
 
         public DateOnly RegistrationDate { get; private set; }
 
@@ -30,6 +30,21 @@ namespace Charbagh.Domain.Entities.People
             Status = StudentStatus.Pending;
 
             MarkAsCreated();
+        }
+
+        public static Student CreatePending(Guid userId, DateOnly registrationDate)
+        {
+            if (userId == Guid.Empty) throw new ArgumentException("UserId is required.", nameof(userId));
+            if (registrationDate > DateOnly.FromDateTime(DateTime.UtcNow)) throw new ArgumentException("Registration date cannot be in the future.", nameof(registrationDate));
+            return new Student(userId, null, registrationDate);
+        }
+
+        public void AssignStudentCode(string studentCode)
+        {
+            if (string.IsNullOrWhiteSpace(studentCode)) throw new ArgumentException("Student code is required.", nameof(studentCode));
+            if (!string.IsNullOrWhiteSpace(StudentCode)) throw new InvalidOperationException("Student code is immutable once assigned.");
+            StudentCode = studentCode.Trim();
+            MarkAsUpdated();
         }
 
         public static Student Create(Guid userId, string studentCode, DateOnly registrationDate)
