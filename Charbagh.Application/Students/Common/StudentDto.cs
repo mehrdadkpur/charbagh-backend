@@ -11,7 +11,7 @@ namespace Charbagh.Application.Students.Common
         DateOnly? BirthDate,
         string? Email,
         string? ProfileImageUrl,
-        string StudentCode , 
+        string? StudentCode , 
         DateOnly RegistrationDate , 
         StudentStatus Status
         );
