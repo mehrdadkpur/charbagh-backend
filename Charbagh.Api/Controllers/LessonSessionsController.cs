@@ -178,6 +178,12 @@ public sealed class LessonSessionsController : ControllerBase
         if (isPaidInitialSession)
         {
             assignment.ActivateAfterFirstSession();
+            var initialMarker = "CB-INITIAL-ASSIGNMENT:" + assignment.Id.ToString("D");
+            var initialInvoice = await _context.Invoices.FirstOrDefaultAsync(x =>
+                x.StudentId == assignment.StudentId && x.Description != null &&
+                x.Description.Contains(initialMarker), cancellationToken);
+            if (initialInvoice is not null)
+                cardex.LinkInvoice(initialInvoice.Id);
             await _context.SaveChangesAsync(cancellationToken);
         }
         else if (assignment.Status == LessonAssignmentStatus.Active && assignment.PaymentPlan == PaymentPlanType.PerSession)
