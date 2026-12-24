@@ -157,14 +157,14 @@ public sealed class LessonSchedulingController : ControllerBase
             }).ToListAsync(cancellationToken);
 
         var availability = await _context.TeacherAvailabilitySlots.AsNoTracking()
-            .Where(x => x.BranchId == _currentBranch.BranchId && x.IsActive &&
+            .Where(x => x.BranchId == _currentBranch.BranchId &&
                 x.StartAtUtc >= from && x.StartAtUtc < to &&
                 x.Teacher.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
             .OrderBy(x => x.StartAtUtc)
             .Select(x => new
             {
                 x.Id, x.TeacherId, TeacherName = x.Teacher.User.FirstName + " " + x.Teacher.User.LastName,
-                x.StartAtUtc, x.EndAtUtc,
+                x.StartAtUtc, x.EndAtUtc, x.IsActive,
                 IsBooked = x.IsBooked || _context.PlacementSessions.Any(p =>
                     p.TeacherId == x.TeacherId &&
                     p.Status != PlacementSessionStatus.Cancelled && p.Status != PlacementSessionStatus.NoShow &&
