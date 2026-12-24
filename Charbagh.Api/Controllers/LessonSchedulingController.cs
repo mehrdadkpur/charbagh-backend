@@ -166,7 +166,7 @@ public sealed class LessonSchedulingController : ControllerBase
         var localStart = ToTehranLocal(slot.StartAtUtc);
         var localEnd = ToTehranLocal(slot.EndAtUtc);
         var overlap = await _context.LessonSessions.AnyAsync(x =>
-            (x.LessonAssignment.TeacherId == assignment.TeacherId || x.ClassroomId == slot.ClassroomId) &&
+            (x.LessonAssignment.TeacherId == assignment.TeacherId || x.LessonAssignment.StudentId == assignment.StudentId || x.ClassroomId == slot.ClassroomId) &&
             x.Status == LessonSessionStatus.Scheduled &&
             x.SessionDate >= localStart.Date && x.SessionDate < localStart.Date.AddDays(1) &&
             x.StartTime.HasValue && x.EndTime.HasValue &&
