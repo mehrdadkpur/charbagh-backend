@@ -216,6 +216,22 @@ public sealed class EnrollmentRequestsController : ControllerBase
                 x.VisitEndAtUtc,
                 VisitClassroomName = x.VisitClassroom == null ? null : x.VisitClassroom.Name,
                 x.IntakeCompletedAt,
+                PlacementSession = _context.PlacementSessions
+                    .Where(session => session.EnrollmentRequestId == x.Id)
+                    .OrderByDescending(session => session.CreatedAt)
+                    .Select(session => new
+                    {
+                        session.Id,
+                        session.StartAtUtc,
+                        session.EndAtUtc,
+                        session.Status,
+                        session.AssessedLevel,
+                        session.AssessmentNotes,
+                        session.ReviewNotes,
+                        ClassroomName = session.Classroom.Name,
+                        TeacherName = session.Teacher.User.FirstName + " " + session.Teacher.User.LastName
+                    })
+                    .FirstOrDefault(),
                 StudentCode = x.Student.StudentCode
             })
             .ToListAsync(cancellationToken);
@@ -258,6 +274,22 @@ public sealed class EnrollmentRequestsController : ControllerBase
                 x.VisitEndAtUtc,
                 VisitClassroomName = x.VisitClassroom == null ? null : x.VisitClassroom.Name,
                 x.IntakeCompletedAt,
+                PlacementSession = _context.PlacementSessions
+                    .Where(session => session.EnrollmentRequestId == x.Id)
+                    .OrderByDescending(session => session.CreatedAt)
+                    .Select(session => new
+                    {
+                        session.Id,
+                        session.StartAtUtc,
+                        session.EndAtUtc,
+                        session.Status,
+                        session.AssessedLevel,
+                        session.AssessmentNotes,
+                        session.ReviewNotes,
+                        ClassroomName = session.Classroom.Name,
+                        TeacherName = session.Teacher.User.FirstName + " " + session.Teacher.User.LastName
+                    })
+                    .FirstOrDefault(),
                 GuardianFirstName = x.Student.User.GuardianFirstName,
                 GuardianLastName = x.Student.User.GuardianLastName,
                 GuardianMobile = x.Student.User.GuardianMobile,
