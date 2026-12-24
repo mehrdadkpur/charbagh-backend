@@ -856,6 +856,25 @@ namespace Charbagh.Infrastructure.Migrations
                     b.ToTable("LessonContents", (string)null);
                 });
 
+            modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.LessonContentAttachment", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<string>("ContentType").IsRequired().HasMaxLength(120).HasColumnType("nvarchar(120)");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
+                    b.Property<Guid>("LessonContentId").HasColumnType("uniqueidentifier");
+                    b.Property<string>("OriginalFileName").IsRequired().HasMaxLength(255).HasColumnType("nvarchar(255)");
+                    b.Property<long>("SizeBytes").HasColumnType("bigint");
+                    b.Property<string>("StorageKey").IsRequired().HasMaxLength(180).HasColumnType("nvarchar(180)");
+                    b.Property<DateTime?>("UpdatedAt").HasColumnType("datetime2");
+                    b.Property<DateTime>("UploadedAtUtc").HasColumnType("datetime2");
+                    b.Property<Guid>("UploadedByUserId").HasColumnType("uniqueidentifier");
+                    b.HasKey("Id");
+                    b.HasIndex("StorageKey").IsUnique();
+                    b.HasIndex("UploadedByUserId");
+                    b.HasIndex("LessonContentId", "UploadedAtUtc");
+                    b.ToTable("LessonContentAttachments", (string)null);
+                });
+
             modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.LessonSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2729,6 +2748,19 @@ namespace Charbagh.Infrastructure.Migrations
                     b.Navigation("BookItem");
 
                     b.Navigation("LessonSession");
+                    b.Navigation("Attachments");
+                });
+
+            modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.LessonContentAttachment", b =>
+                {
+                    b.HasOne("Charbagh.Domain.Entities.Education.StudentEducation.LessonContent", "LessonContent")
+                        .WithMany("Attachments").HasForeignKey("LessonContentId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("Charbagh.Domain.Entities.Identity.User", "UploadedByUser")
+                        .WithMany().HasForeignKey("UploadedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("LessonContent");
+                    b.Navigation("UploadedByUser");
                 });
 
             modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.LessonSession", b =>
