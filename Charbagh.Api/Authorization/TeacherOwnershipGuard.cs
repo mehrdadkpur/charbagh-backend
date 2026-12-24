@@ -372,6 +372,15 @@ public sealed class TeacherOwnershipGuard
         return sessionId.HasValue && await CanEditSessionCardexAsync(sessionId.Value, cancellationToken);
     }
 
+    public async Task<bool> CanEditPracticeCardexAsync(Guid practiceAssignmentId, CancellationToken cancellationToken)
+    {
+        var sessionId = await _context.PracticeAssignments.AsNoTracking()
+            .Where(x => x.Id == practiceAssignmentId)
+            .Select(x => (Guid?)x.LessonSessionId)
+            .FirstOrDefaultAsync(cancellationToken);
+        return sessionId.HasValue && await CanEditSessionCardexAsync(sessionId.Value, cancellationToken);
+    }
+
     public async Task<bool> CanEditAttendanceCardexAsync(Guid attendanceId, CancellationToken cancellationToken)
     {
         var sessionId = await _context.Attendances.AsNoTracking()
