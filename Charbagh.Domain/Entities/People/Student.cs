@@ -22,7 +22,7 @@ namespace Charbagh.Domain.Entities.People
         {
         }
 
-        private Student(Guid userId,string studentCode,DateOnly registrationDate)
+        private Student(Guid userId, string? studentCode, DateOnly registrationDate)
         {
             UserId = userId;
             StudentCode = studentCode;
@@ -43,7 +43,6 @@ namespace Charbagh.Domain.Entities.People
         {
             if (string.IsNullOrWhiteSpace(studentCode)) throw new ArgumentException("Student code is required.", nameof(studentCode));
             if (!string.IsNullOrWhiteSpace(StudentCode)) throw new InvalidOperationException("Student code is immutable once assigned.");
-            StudentCode = studentCode.Trim();
             MarkAsUpdated();
         }
 
