@@ -1,0 +1,149 @@
+using Charbagh.Api.Authorization;
+using Charbagh.Domain.Entities.Education.StudentEducation;
+using Charbagh.Domain.Enums;
+using Charbagh.Infrastructure.Persistence.Context;
+using Charbagh.Application.Abstractions.Security;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace Charbagh.Api.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+[Authorize]
+public sealed class LessonCardexesController : ControllerBase
+{
+    private readonly CharbaghDbContext _context;
+    private readonly TeacherOwnershipGuard _ownershipGuard;
+    private readonly ICurrentUser _currentUser;
+
+    public LessonCardexesController(
+        CharbaghDbContext context,
+        TeacherOwnershipGuard ownershipGuard,
+        ICurrentUser currentUser)
+    {
+        _context = context;
+        _ownershipGuard = ownershipGuard;
+        _currentUser = currentUser;
+    }
+
+    [HttpGet("session/{lessonSessionId:guid}")]
+    [HasPermission("LessonCardexes", PermissionAction.View)]
+    public async Task<IActionResult> GetBySession(Guid lessonSessionId, CancellationToken cancellationToken)
+    {
+        if (!await _ownershipGuard.CanAccessSessionAsync(lessonSessionId, User, cancellationToken))
+            return NotFound();
+
+        var cardex = await _context.LessonCardexes.AsNoTracking()
+            .Where(x => x.LessonSessionId == lessonSessionId)
+            .Select(x => new
+            {
+                x.Id,
+                x.LessonSessionId,
+                Status = (int)x.Status,
+                x.CompletedAtUtc,
+                x.SessionFee,
+                x.InvoiceId,
+                Scheduled = new
+                {
+                    x.LessonSession.SessionDate,
+                    x.LessonSession.StartTime,
+                    x.LessonSession.EndTime,
+                    x.LessonSession.DurationMinutes
+                },
+                Actual = new
+                {
+                    CheckInAt = x.LessonSession.Attendance == null ? null : x.LessonSession.Attendance.CheckInAt,
+                    CheckOutAt = x.LessonSession.Attendance == null ? null : x.LessonSession.Attendance.CheckOutAt,
+                    AttendanceStatus = x.LessonSession.Attendance == null ? (int?)null : (int?)x.LessonSession.Attendance.Status
+                },
+                Evaluation = x.LessonSession.Evaluation == null ? null : new
+                {
+                    x.LessonSession.Evaluation.PracticeStatus,
+                    x.LessonSession.Evaluation.Score,
+                    x.LessonSession.Evaluation.Strengths,
+                    x.LessonSession.Evaluation.Weaknesses,
+                    x.LessonSession.Evaluation.TeacherComment,
+                    x.LessonSession.Evaluation.EvaluatedAt
+                },
+                LessonContents = x.LessonSession.LessonContents.Select(item => new
+                {
+                    item.Id,
+                    item.Type,
+                    item.BookItemId,
+                    BookItemTitle = item.BookItem.Title,
+                    item.FromReference,
+                    item.ToReference,
+                    item.TeacherNote
+                }),
+                PracticeAssignments = x.LessonSession.PracticeAssignments.Select(item => new
+                {
+                    item.Id,
+                    item.BookItemId,
+                    BookItemTitle = item.BookItem.Title,
+                    item.FromReference,
+                    item.ToReference,
+                    item.Instruction,
+                    item.DueDate,
+                    item.Priority,
+                    item.SubmissionStatus,
+                    item.TeacherFeedback,
+                    item.AttachmentOriginalName
+                }),
+                Invoice = x.Invoice == null ? null : new
+                {
+                    x.Invoice.Id,
+                    x.Invoice.InvoiceDate,
+                    x.Invoice.TotalAmount,
+                    x.Invoice.PaidAmount,
+                    x.Invoice.RemainingAmount,
+                    Status = (int)x.Invoice.Status
+                },
+                Audits = x.Audits.OrderByDescending(a => a.OccurredAtUtc).Select(a => new
+                {
+                    a.Action,
+                    a.Reason,
+                    a.OccurredAtUtc,
+                    PerformedBy = a.PerformedByUser.FirstName + " " + a.PerformedByUser.LastName
+                })
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return cardex is null ? NotFound() : Ok(cardex);
+    }
+
+    [HttpPost("{id:guid}/reopen")]
+    [HasPermission("LessonCardexes", PermissionAction.Approve)]
+    public async Task<IActionResult> Reopen(Guid id, ReopenLessonCardexRequest request, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Reason))
+            return BadRequest(new { message = "ثبت دلیل بازگشایی کارتکس الزامی است." });
+
+        var cardex = await _context.LessonCardexes
+            .Include(x => x.LessonSession)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (cardex is null) return NotFound();
+        if (!await _ownershipGuard.CanAccessSessionAsync(cardex.LessonSessionId, User, cancellationToken))
+            return NotFound();
+
+        try
+        {
+            cardex.Reopen(_currentUser.UserId, request.Reason);
+            _context.LessonCardexAudits.Add(LessonCardexAudit.Create(
+                cardex.Id, "Reopened", request.Reason, _currentUser.UserId));
+            await _context.SaveChangesAsync(cancellationToken);
+            return Ok(new { cardex.Id, Status = (int)cardex.Status });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+}
+
+public sealed record ReopenLessonCardexRequest(string Reason);
