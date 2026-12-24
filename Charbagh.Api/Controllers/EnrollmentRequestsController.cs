@@ -64,6 +64,16 @@ public sealed class EnrollmentRequestsController : ControllerBase
             string.IsNullOrWhiteSpace(applicant.GuardianMobile)))
             return Conflict(new { message = "برای ثبت درخواست، تأیید پیامکی والد یا سرپرست قانونی الزامی است." });
 
+        if (body.TeacherId.HasValue)
+        {
+            var preferredTeacher = await _context.Teachers
+                .Include(x => x.TeacherInstruments)
+                .FirstOrDefaultAsync(x => x.Id == body.TeacherId.Value && x.Status == TeacherStatus.Active, cancellationToken);
+            if (preferredTeacher is null ||
+                !preferredTeacher.TeacherInstruments.Any(x => x.InstrumentId == body.InstrumentId))
+                return BadRequest(new { message = "مدرس پیشنهادی فعال نیست یا ساز انتخابی را تدریس نمی‌کند." });
+        }
+
         var student = await _context.Students
             .FirstOrDefaultAsync(x => x.UserId == _currentUser.UserId, cancellationToken);
 
@@ -113,7 +123,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
             request = EnrollmentRequest.Create(
                 student.Id,
                 body.InstrumentId,
-                null,
+                body.TeacherId,
                 body.ExperienceLevel,
                 body.PreferredSchedule,
                 body.Notes);
