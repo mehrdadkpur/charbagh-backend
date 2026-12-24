@@ -138,6 +138,12 @@ internal static class PermissionDefinitions
         new("LessonSessions", "lesson-sessions.update", PermissionAction.Update, "ویرایش جلسه درس"),
         new("LessonSessions", "lesson-sessions.delete", PermissionAction.Delete, "حذف جلسه درس"),
 
+        // Student education - Lesson cardex
+        new("LessonCardexes", "lesson-cardexes.view", PermissionAction.View, "مشاهده کارتکس جلسات"),
+        new("LessonCardexes", "lesson-cardexes.create", PermissionAction.Create, "ایجاد کارتکس جلسه"),
+        new("LessonCardexes", "lesson-cardexes.update", PermissionAction.Update, "ویرایش کارتکس جلسه"),
+        new("LessonCardexes", "lesson-cardexes.approve", PermissionAction.Approve, "بازگشایی کارتکس تکمیل‌شده"),
+
         // Student education - Lesson content
         new("LessonContents", "lesson-contents.view", PermissionAction.View, "مشاهده محتوای جلسات"),
         new("LessonContents", "lesson-contents.create", PermissionAction.Create, "ثبت محتوای جلسه"),
