@@ -255,6 +255,7 @@ public sealed class AttendancesController : ControllerBase
             !await _ownershipGuard.CanAccessAttendanceAsync(id, User, cancellationToken))
             return NotFound();
         if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
+        if (!await _ownershipGuard.CanEditAttendanceCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         var result = await _mediator.Send(new SetLateAttendanceCommand(id), cancellationToken);
         return Ok(result);
     }
@@ -267,6 +268,7 @@ public sealed class AttendancesController : ControllerBase
             !await _ownershipGuard.CanAccessAttendanceAsync(id, User, cancellationToken))
             return NotFound();
         if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
+        if (!await _ownershipGuard.CanEditAttendanceCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         var result = await _mediator.Send(new SetExcuseAttendanceCommand(id), cancellationToken);
         return Ok(result);
     }
