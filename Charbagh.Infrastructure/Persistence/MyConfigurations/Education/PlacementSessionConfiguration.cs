@@ -13,7 +13,7 @@ public sealed class PlacementSessionConfiguration : IEntityTypeConfiguration<Pla
         builder.Property(x => x.AssessmentNotes).HasMaxLength(1000);
         builder.Property(x => x.ReviewNotes).HasMaxLength(1000);
         builder.HasIndex(x => x.EnrollmentRequestId)
-            .HasFilter("[Status] IN (1, 2, 4)");
+            .IsUnique().HasFilter("[Status] IN (1, 2, 4)");
         builder.HasIndex(x => new { x.TeacherId, x.StartAtUtc, x.EndAtUtc });
         builder.HasIndex(x => new { x.ClassroomId, x.StartAtUtc, x.EndAtUtc });
         builder.HasOne(x => x.EnrollmentRequest).WithMany()
