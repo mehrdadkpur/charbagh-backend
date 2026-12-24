@@ -113,6 +113,38 @@ public sealed class LessonCardexesController : ControllerBase
         return cardex is null ? NotFound() : Ok(cardex);
     }
 
+    [HttpPost("{id:guid}/complete")]
+    [HasPermission("LessonCardexes", PermissionAction.Update)]
+    public async Task<IActionResult> Complete(Guid id, CancellationToken cancellationToken)
+    {
+        var cardex = await _context.LessonCardexes
+            .Include(x => x.LessonSession)
+                .ThenInclude(x => x.LessonAssignment)
+            .FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (cardex is null) return NotFound();
+        if (!await _ownershipGuard.CanAccessSessionAsync(cardex.LessonSessionId, User, cancellationToken))
+            return NotFound();
+        if (cardex.LessonSession.Status != LessonSessionStatus.Completed)
+            return Conflict(new { message = "پس از ثبت پایان جلسه می‌توانید کارتکس را تکمیل کنید." });
+
+        try
+        {
+            cardex.Complete(_currentUser.UserId, cardex.SessionFee ?? cardex.LessonSession.LessonAssignment.SessionFee);
+            _context.LessonCardexAudits.Add(LessonCardexAudit.Create(
+                cardex.Id, "Completed", null, _currentUser.UserId));
+            await _context.SaveChangesAsync(cancellationToken);
+            return Ok(new { cardex.Id, Status = (int)cardex.Status });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
     [HttpPost("{id:guid}/reopen")]
     [HasPermission("LessonCardexes", PermissionAction.Approve)]
     public async Task<IActionResult> Reopen(Guid id, ReopenLessonCardexRequest request, CancellationToken cancellationToken)
