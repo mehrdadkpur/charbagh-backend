@@ -79,10 +79,8 @@ public sealed class EnrollmentRequestsController : ControllerBase
 
         if (student is null)
         {
-            var studentCode = await _studentCodeGenerator.GenerateAsync(cancellationToken);
-            student = Student.Create(
+            student = Student.CreatePending(
                 _currentUser.UserId,
-                studentCode,
                 today);
             await _context.Students.AddAsync(student, cancellationToken);
         }
