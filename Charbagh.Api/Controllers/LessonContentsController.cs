@@ -64,7 +64,6 @@ public sealed class LessonContentsController : ControllerBase
     public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
     {
         if (!await _ownershipGuard.CanAccessLessonContentAsync(id, User, cancellationToken)) return NotFound();
-        if (!await _ownershipGuard.CanEditLessonContentCardexAsync(id, cancellationToken)) return Conflict(new { message = "کارتکس جلسه بسته است؛ برای ویرایش ابتدا آن را بازگشایی کنید." });
         var result = await _mediator.Send(new GetLessonContentByIdQuery(id), cancellationToken);
         return Ok(result);
     }
