@@ -159,9 +159,21 @@ public sealed class LessonSessionsController : ControllerBase
         if (!session.Attendance.CheckInAt.HasValue || !session.Attendance.CheckOutAt.HasValue)
             return Conflict(new { message = "زمان واقعی ورود و خروج هنرجو باید پیش از تکمیل جلسه ثبت شود." });
 
+        var cardex = await _context.LessonCardexes.FirstOrDefaultAsync(x => x.LessonSessionId == id, cancellationToken);
+        if (cardex is null)
+        {
+            cardex = LessonCardex.Create(id);
+            _context.LessonCardexes.Add(cardex);
+        }
+        if (cardex.Status != LessonCardexStatus.Open)
+            return Conflict(new { message = "کارتکس این جلسه قبلاً تکمیل شده است؛ برای اصلاح، ابتدا باید با مجوز مربوطه بازگشایی شود." });
+
         var result = await _mediator.Send(new SetTeachingLessonSessionCommand(id), cancellationToken);
 
         var assignment = session.LessonAssignment;
+        cardex.Complete(_currentUser.UserId, assignment.SessionFee);
+        _context.LessonCardexAudits.Add(LessonCardexAudit.Create(
+            cardex.Id, "Completed", null, _currentUser.UserId));
         var isPaidInitialSession = assignment.Status == LessonAssignmentStatus.AwaitingFirstSession;
         if (isPaidInitialSession)
         {
@@ -174,33 +186,34 @@ public sealed class LessonSessionsController : ControllerBase
                 return Conflict(new { message = "هزینه هر جلسه برای این تخصیص تعیین نشده است؛ فاکتور صادر نشد." });
 
             var marker = "CB-SESSION:" + session.Id.ToString("D");
-            var alreadyExists = await _context.Invoices
-                .AnyAsync(x => x.StudentId == assignment.StudentId &&
-                               x.Description != null &&
-                               x.Description.Contains(marker), cancellationToken);
+            var sessionInvoice = await _context.Invoices
+                .FirstOrDefaultAsync(x => x.StudentId == assignment.StudentId &&
+                    x.Description != null && x.Description.Contains(marker), cancellationToken);
 
-            if (!alreadyExists)
+            if (sessionInvoice is null)
             {
-                var invoice = Invoice.Create(
+                sessionInvoice = Invoice.Create(
                     assignment.StudentId,
                     DateTime.UtcNow,
                     "شهریه جلسه آموزشی | " + marker);
 
                 var item = InvoiceItem.Create(
-                    invoice.Id,
+                    sessionInvoice.Id,
                     null,
                     InvoiceItemType.Other,
                     "هزینه یک جلسه آموزشی",
                     assignment.SessionFee,
                     1);
 
-                invoice.AddItem(item);
-                invoice.Confirm();
-                await _context.Invoices.AddAsync(invoice, cancellationToken);
-                await _context.SaveChangesAsync(cancellationToken);
+                sessionInvoice.AddItem(item);
+                sessionInvoice.Confirm();
+                await _context.Invoices.AddAsync(sessionInvoice, cancellationToken);
             }
+
+            cardex.LinkInvoice(sessionInvoice.Id);
         }
 
+        await _context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return Ok(result);
     }
