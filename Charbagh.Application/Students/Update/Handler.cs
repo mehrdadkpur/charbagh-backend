@@ -33,14 +33,7 @@ namespace Charbagh.Application.Students.Update
                 throw new UserAlreadyStudentException(request.UserId);
             }
 
-            var existsStudentCode = await _studentRepository.ExistsByStudentCodeExceptAsync(request.StudentCode, request.Id , cancellationToken);
-
-            if (existsStudentCode)
-            {
-                throw new DuplicateStudentCodeException(request.StudentCode);
-            }
-
-            student.Update( request.StudentCode, request.RegistrationDate , request.Notes );
+            student.Update(request.RegistrationDate, request.Notes);
 
             await _unitOfWork.SaveChangesAsync(cancellationToken);
             return student.ToDto();
