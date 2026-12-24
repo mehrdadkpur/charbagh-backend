@@ -106,6 +106,71 @@ public sealed class LessonSchedulingController : ControllerBase
         return Ok(queue);
     }
 
+    [HttpGet("calendar")]
+    public async Task<IActionResult> GetCalendar([FromQuery] DateTime? fromUtc, [FromQuery] DateTime? toUtc, CancellationToken cancellationToken)
+    {
+        if (!await IsEducationManagerAsync(cancellationToken)) return Forbid();
+
+        var from = DateTime.SpecifyKind(fromUtc ?? DateTime.UtcNow.Date.AddDays(-14), DateTimeKind.Utc);
+        var to = DateTime.SpecifyKind(toUtc ?? DateTime.UtcNow.Date.AddMonths(2), DateTimeKind.Utc);
+        if (to <= from || (to - from).TotalDays > 120)
+            return BadRequest(new { message = "بازه تقویم معتبر نیست؛ حداکثر بازه قابل دریافت ۱۲۰ روز است." });
+
+        var localFrom = ToTehranLocal(from);
+        var localTo = ToTehranLocal(to);
+
+        var lessons = await _context.LessonSessions.AsNoTracking()
+            .Where(x => x.SessionDate >= localFrom.Date && x.SessionDate < localTo.Date.AddDays(1) &&
+                x.LessonAssignment.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive) &&
+                x.LessonAssignment.Teacher.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+            .OrderBy(x => x.SessionDate).ThenBy(x => x.StartTime)
+            .Select(x => new
+            {
+                x.Id, x.SessionDate, x.StartTime, x.EndTime, x.DurationMinutes,
+                Status = (int)x.Status,
+                StudentId = x.LessonAssignment.StudentId,
+                StudentName = x.LessonAssignment.Student.User.FirstName + " " + x.LessonAssignment.Student.User.LastName,
+                TeacherId = x.LessonAssignment.TeacherId,
+                TeacherName = x.LessonAssignment.Teacher.User.FirstName + " " + x.LessonAssignment.Teacher.User.LastName,
+                InstrumentId = x.LessonAssignment.InstrumentId,
+                InstrumentName = x.LessonAssignment.Instrument.Name,
+                ClassroomId = x.ClassroomId,
+                ClassroomName = x.Classroom == null ? null : x.Classroom.Name
+            }).ToListAsync(cancellationToken);
+
+        var placements = await _context.PlacementSessions.AsNoTracking()
+            .Where(x => x.StartAtUtc >= from && x.StartAtUtc < to &&
+                x.EnrollmentRequest.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive) &&
+                x.Teacher.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+            .OrderBy(x => x.StartAtUtc)
+            .Select(x => new
+            {
+                x.Id, x.StartAtUtc, x.EndAtUtc, Status = (int)x.Status,
+                StudentId = x.EnrollmentRequest.StudentId,
+                StudentName = x.EnrollmentRequest.Student.User.FirstName + " " + x.EnrollmentRequest.Student.User.LastName,
+                TeacherId = x.TeacherId,
+                TeacherName = x.Teacher.User.FirstName + " " + x.Teacher.User.LastName,
+                InstrumentId = x.EnrollmentRequest.InstrumentId,
+                InstrumentName = x.EnrollmentRequest.Instrument.Name,
+                ClassroomId = x.ClassroomId,
+                ClassroomName = x.Classroom.Name
+            }).ToListAsync(cancellationToken);
+
+        var availability = await _context.TeacherAvailabilitySlots.AsNoTracking()
+            .Where(x => x.BranchId == _currentBranch.BranchId && x.IsActive &&
+                x.StartAtUtc >= from && x.StartAtUtc < to &&
+                x.Teacher.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+            .OrderBy(x => x.StartAtUtc)
+            .Select(x => new
+            {
+                x.Id, x.TeacherId, TeacherName = x.Teacher.User.FirstName + " " + x.Teacher.User.LastName,
+                x.StartAtUtc, x.EndAtUtc, x.IsBooked, x.ClassroomId,
+                ClassroomName = x.Classroom.Name, ClassroomCapacity = x.Classroom.Capacity
+            }).ToListAsync(cancellationToken);
+
+        return Ok(new { lessons, placements, availability });
+    }
+
     [HttpPost]
     public async Task<IActionResult> Schedule([FromBody] ScheduleLessonRequest request, CancellationToken cancellationToken)
     {
