@@ -30,6 +30,10 @@ public sealed class LessonCardexAudit : BaseEntity
             throw new ArgumentException("کارتکس و کاربر ثبت‌کننده رویداد الزامی هستند.");
         if (string.IsNullOrWhiteSpace(action))
             throw new ArgumentException("نوع رویداد الزامی است.", nameof(action));
+        if (action.Trim().Length > 40)
+            throw new ArgumentOutOfRangeException(nameof(action), "نوع رویداد نمی‌تواند بیشتر از ۴۰ نویسه باشد.");
+        if (reason?.Trim().Length > 1000)
+            throw new ArgumentOutOfRangeException(nameof(reason), "دلیل رویداد نمی‌تواند بیشتر از ۱۰۰۰ نویسه باشد.");
 
         var audit = new LessonCardexAudit(lessonCardexId, action.Trim(), reason?.Trim(), performedByUserId);
         audit.MarkAsCreated();
