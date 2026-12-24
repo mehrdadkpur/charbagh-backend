@@ -223,6 +223,26 @@ public sealed class FinancialReportsController : ControllerBase
             .OrderBy(x => x.TransactionDate)
             .ToList();
 
+        var rejectedReceiptPeriod = transactions
+            .Where(x => x.Type == TransactionType.PaymentReceived &&
+                        x.Status == TransactionStatus.Failed &&
+                        x.TransactionDate >= start &&
+                        x.TransactionDate < endExclusive)
+            .Select(x => new
+            {
+                Id = x.Id,
+                InvoiceId = x.Payment.InvoiceId,
+                StudentName = x.Payment.Invoice.Student.User.FullName,
+                TransactionDate = x.TransactionDate,
+                Amount = x.Amount,
+                PaymentMethodName = paymentMethodNames.TryGetValue(
+                    x.Payment.PaymentMethodId, out var methodName) ? methodName : "روش نامشخص",
+                ReferenceNumber = x.ReferenceNumber ?? x.Payment.ReferenceNumber,
+                RejectionReason = x.Description
+            })
+            .OrderByDescending(x => x.TransactionDate)
+            .ToList();
+
         var paymentMethodSummary = paymentPeriod
             .GroupBy(x => x.PaymentMethodName)
             .Select(group => new
@@ -414,6 +434,19 @@ public sealed class FinancialReportsController : ControllerBase
                 amount = x.Amount,
                 paymentMethodName = x.PaymentMethodName,
                 referenceNumber = x.ReferenceNumber
+            }),
+            rejectedReceiptAmount = rejectedReceiptPeriod.Sum(x => x.Amount),
+            rejectedReceiptCount = rejectedReceiptPeriod.Count,
+            rejectedReceipts = rejectedReceiptPeriod.Select(x => new
+            {
+                id = x.Id,
+                invoiceId = x.InvoiceId,
+                studentName = x.StudentName,
+                transactionDate = x.TransactionDate,
+                amount = x.Amount,
+                paymentMethodName = x.PaymentMethodName,
+                referenceNumber = x.ReferenceNumber,
+                rejectionReason = x.RejectionReason
             }),
             paymentMethodSummary,
             dailyPayments,
