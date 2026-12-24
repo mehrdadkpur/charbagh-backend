@@ -63,7 +63,8 @@ public sealed class LessonCardexesController : ControllerBase
             query = query.Where(x =>
                 (x.LessonSession.LessonAssignment.Student.User.FirstName + " " +
                  x.LessonSession.LessonAssignment.Student.User.LastName).Contains(term) ||
-                x.LessonSession.LessonAssignment.Student.StudentCode.Contains(term) ||
+                (x.LessonSession.LessonAssignment.Student.StudentCode != null &&
+                 x.LessonSession.LessonAssignment.Student.StudentCode.Contains(term)) ||
                 (x.LessonSession.LessonAssignment.Teacher.User.FirstName + " " +
                  x.LessonSession.LessonAssignment.Teacher.User.LastName).Contains(term) ||
                 x.LessonSession.LessonAssignment.Instrument.Name.Contains(term));
