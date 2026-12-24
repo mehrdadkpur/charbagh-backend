@@ -17,15 +17,18 @@ public sealed class LessonCardexesController : ControllerBase
     private readonly CharbaghDbContext _context;
     private readonly TeacherOwnershipGuard _ownershipGuard;
     private readonly ICurrentUser _currentUser;
+    private readonly ICurrentBranch _currentBranch;
 
     public LessonCardexesController(
         CharbaghDbContext context,
         TeacherOwnershipGuard ownershipGuard,
-        ICurrentUser currentUser)
+        ICurrentUser currentUser,
+        ICurrentBranch currentBranch)
     {
         _context = context;
         _ownershipGuard = ownershipGuard;
         _currentUser = currentUser;
+        _currentBranch = currentBranch;
     }
 
 
