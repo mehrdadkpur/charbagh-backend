@@ -152,7 +152,9 @@ public sealed class PlacementSessionsController : ControllerBase
     {
         if (!await IsCurrentTeacherAsync(cancellationToken)) return Forbid();
         var sessions = await _context.PlacementSessions.AsNoTracking()
-            .Where(x => x.Teacher.UserId == _currentUser.UserId)
+            .Where(x => x.Teacher.UserId == _currentUser.UserId &&
+                x.Teacher.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive) &&
+                x.EnrollmentRequest.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
             .OrderBy(x => x.StartAtUtc)
             .Select(x => new
             {
