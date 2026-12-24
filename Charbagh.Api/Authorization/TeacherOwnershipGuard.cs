@@ -347,6 +347,40 @@ public sealed class TeacherOwnershipGuard
             await CanAccessSessionAsync(sessionId.Value, user, cancellationToken);
     }
 
+    public async Task<bool> CanEditSessionCardexAsync(Guid lessonSessionId, CancellationToken cancellationToken)
+    {
+        return await _context.LessonCardexes.AsNoTracking().AnyAsync(x =>
+            x.LessonSessionId == lessonSessionId && x.Status == LessonCardexStatus.Open,
+            cancellationToken);
+    }
+
+    public async Task<bool> CanEditLessonContentCardexAsync(Guid lessonContentId, CancellationToken cancellationToken)
+    {
+        var sessionId = await _context.LessonContents.AsNoTracking()
+            .Where(x => x.Id == lessonContentId)
+            .Select(x => (Guid?)x.LessonSessionId)
+            .FirstOrDefaultAsync(cancellationToken);
+        return sessionId.HasValue && await CanEditSessionCardexAsync(sessionId.Value, cancellationToken);
+    }
+
+    public async Task<bool> CanEditEvaluationCardexAsync(Guid evaluationId, CancellationToken cancellationToken)
+    {
+        var sessionId = await _context.Evaluations.AsNoTracking()
+            .Where(x => x.Id == evaluationId)
+            .Select(x => (Guid?)x.LessonSessionId)
+            .FirstOrDefaultAsync(cancellationToken);
+        return sessionId.HasValue && await CanEditSessionCardexAsync(sessionId.Value, cancellationToken);
+    }
+
+    public async Task<bool> CanEditAttendanceCardexAsync(Guid attendanceId, CancellationToken cancellationToken)
+    {
+        var sessionId = await _context.Attendances.AsNoTracking()
+            .Where(x => x.Id == attendanceId)
+            .Select(x => (Guid?)x.LessonSessionId)
+            .FirstOrDefaultAsync(cancellationToken);
+        return sessionId.HasValue && await CanEditSessionCardexAsync(sessionId.Value, cancellationToken);
+    }
+
     public async Task<bool> CanAccessAttendanceAsync(
         Guid attendanceId,
         ClaimsPrincipal user,
