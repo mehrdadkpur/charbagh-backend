@@ -15,7 +15,7 @@ public sealed record UserDetailsDto(
 
 public sealed record UserProfileDetailsDto(
     Guid Id,
-    string Code,
+    string? Code,
     int Status,
     string? SecondaryCode = null);
 
