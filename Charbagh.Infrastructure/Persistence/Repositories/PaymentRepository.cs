@@ -69,6 +69,7 @@ public sealed class PaymentRepository : IPaymentRepository
             .AsNoTracking()
             .Include(x => x.PaymentMethod)
             .Include(x => x.PaidByUser)
+            .Include(x => x.Transactions)
             .Where(x => x.InvoiceId == invoiceId)
             .OrderByDescending(x => x.PaymentDate)
             .ThenByDescending(x => x.CreatedAt)
