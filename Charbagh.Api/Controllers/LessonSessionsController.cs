@@ -16,6 +16,7 @@ using Charbagh.Application.LessonSessions.StudentAbsent;
 using Charbagh.Application.LessonSessions.TeacherAbsent;
 using Charbagh.Infrastructure.Persistence.Context;
 using Charbagh.Domain.Entities.Finance;
+using Charbagh.Domain.Entities.Education.StudentEducation;
 using Microsoft.EntityFrameworkCore;
 
 namespace Charbagh.Api.Controllers;
@@ -95,8 +96,13 @@ public sealed class LessonSessionsController : ControllerBase
         if (assignment.Status is not (LessonAssignmentStatus.Active or LessonAssignmentStatus.Suspended))
             return Conflict(new { message = "جلسه فقط پس از پرداخت جلسه اول و فعال‌شدن تخصیص قابل برنامه‌ریزی است." });
         var result = await _mediator.Send(command, cancellationToken);
+        if (!await _context.LessonCardexes.AnyAsync(x => x.LessonSessionId == result.Id, cancellationToken))
+        {
+            _context.LessonCardexes.Add(LessonCardex.Create(result.Id));
+            await _context.SaveChangesAsync(cancellationToken);
+        }
 
-        return CreatedAtAction( nameof(GetById), new { id = result.Id }, result);
+        return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
     }
 
     [Authorize]
