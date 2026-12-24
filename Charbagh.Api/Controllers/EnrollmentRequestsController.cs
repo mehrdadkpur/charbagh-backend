@@ -70,7 +70,7 @@ public sealed class EnrollmentRequestsController : ControllerBase
                 .Include(x => x.TeacherInstruments)
                 .FirstOrDefaultAsync(x => x.Id == body.TeacherId.Value && x.Status == TeacherStatus.Active, cancellationToken);
             if (preferredTeacher is null ||
-                !preferredTeacher.TeacherInstruments.Any(x => x.InstrumentId == body.InstrumentId))
+                !preferredTeacher.TeacherInstruments.Any(x => x.InstrumentId == body.InstrumentId && x.IsActive))
                 return BadRequest(new { message = "مدرس پیشنهادی فعال نیست یا ساز انتخابی را تدریس نمی‌کند." });
         }
 
