@@ -18,6 +18,8 @@ namespace Charbagh.Domain.Entities.Education.StudentEducation
 
         public LessonSession LessonSession { get; private set; } = null!;
 
+        public ICollection<LessonContentAttachment> Attachments { get; private set; } = new List<LessonContentAttachment>();
+
         public BookItem BookItem { get; private set; } = null!;
 
         private LessonContent() { }
