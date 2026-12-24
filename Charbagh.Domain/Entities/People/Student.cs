@@ -67,7 +67,6 @@ namespace Charbagh.Domain.Entities.People
 
         public void Update(DateOnly registrationDate, string notes)
         {
-            StudentCode = studentCode.Trim();
             RegistrationDate = registrationDate;
             Notes = notes.Trim();
 
