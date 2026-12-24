@@ -31,6 +31,16 @@ public sealed class LessonCardex : BaseEntity
         return cardex;
     }
 
+    public void SetSessionFee(decimal sessionFee)
+    {
+        if (Status != LessonCardexStatus.Open)
+            throw new InvalidOperationException("کارتکس تکمیل‌شده قابل ویرایش نیست.");
+        if (sessionFee < 0)
+            throw new ArgumentOutOfRangeException(nameof(sessionFee), "هزینه جلسه نمی‌تواند منفی باشد.");
+        SessionFee = sessionFee;
+        MarkAsUpdated();
+    }
+
     public void Complete(Guid completedByUserId, decimal sessionFee)
     {
         if (Status != LessonCardexStatus.Open)
