@@ -61,6 +61,13 @@ public sealed class PlacementSessionsController : ControllerBase
             x.BranchId == _currentBranch.BranchId && x.IsActive && x.Capacity >= 1, cancellationToken);
         if (classroom is null) return BadRequest(new { message = "اتاق انتخاب‌شده فعال یا متعلق به شعبه جاری نیست." });
 
+        var hasActivePlacementForRequest = await _context.PlacementSessions.AnyAsync(x =>
+            x.EnrollmentRequestId == request.Id &&
+            x.Status != PlacementSessionStatus.Cancelled && x.Status != PlacementSessionStatus.NoShow,
+            cancellationToken);
+        if (hasActivePlacementForRequest)
+            return Conflict(new { message = "برای این درخواست جلسه تعیین سطح فعالی از قبل ثبت شده است." });
+
         var hasAvailability = await _context.TeacherAvailabilitySlots.AnyAsync(x =>
             x.TeacherId == teacher.Id && x.BranchId == _currentBranch.BranchId && x.ClassroomId == classroom.Id &&
             x.IsActive && !x.IsBooked && x.StartAtUtc <= start && x.EndAtUtc >= end, cancellationToken);
@@ -68,13 +75,13 @@ public sealed class PlacementSessionsController : ControllerBase
             return Conflict(new { message = "مدرس برای این بازه زمانی و اتاق، زمان آزاد ثبت نکرده است." });
 
         var placementConflict = await _context.PlacementSessions.AnyAsync(x =>
-            (x.TeacherId == teacher.Id || x.ClassroomId == classroom.Id) &&
+            (x.TeacherId == teacher.Id || x.ClassroomId == classroom.Id || x.EnrollmentRequest.StudentId == request.StudentId) &&
             x.Status != PlacementSessionStatus.Cancelled && x.Status != PlacementSessionStatus.NoShow &&
             x.StartAtUtc < end && x.EndAtUtc > start, cancellationToken);
         var localStart = ToTehranLocal(start);
         var localEnd = ToTehranLocal(end);
         var lessonConflict = await _context.LessonSessions.AnyAsync(x =>
-            (x.ClassroomId == classroom.Id || x.LessonAssignment.TeacherId == teacher.Id) &&
+            (x.ClassroomId == classroom.Id || x.LessonAssignment.TeacherId == teacher.Id || x.LessonAssignment.StudentId == request.StudentId) &&
             x.Status == LessonSessionStatus.Scheduled &&
             x.SessionDate.Date == localStart.Date &&
             x.StartTime.HasValue && x.EndTime.HasValue &&
