@@ -64,6 +64,10 @@ public sealed class TeacherAvailabilityController : ControllerBase
                     p.TeacherId == x.TeacherId &&
                     p.Status != PlacementSessionStatus.Cancelled && p.Status != PlacementSessionStatus.NoShow &&
                     p.StartAtUtc < x.EndAtUtc && p.EndAtUtc > x.StartAtUtc),
+                HasIntakeVisitConflict = _context.EnrollmentRequests.Any(visit =>
+                    (visit.VisitClassroomId == x.ClassroomId || visit.TeacherId == x.TeacherId) &&
+                    visit.Status == EnrollmentRequestStatus.Approved && !visit.IntakeCompletedAt.HasValue &&
+                    visit.VisitStartAtUtc < x.EndAtUtc && visit.VisitEndAtUtc > x.StartAtUtc),
                 x.Classroom.Name, x.ClassroomId,
                 TeacherName = x.Teacher.User.FirstName + " " + x.Teacher.User.LastName })
             .ToListAsync(cancellationToken);
