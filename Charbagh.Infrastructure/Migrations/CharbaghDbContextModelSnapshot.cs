@@ -950,6 +950,22 @@ namespace Charbagh.Infrastructure.Migrations
                     b.ToTable("TeacherAvailabilitySlots", (string)null);
                 });
 
+            modelBuilder.Entity("Charbagh.Domain.Entities.Branches.BranchCalendarClosure", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
+                    b.Property<Guid>("BranchId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("datetime2");
+                    b.Property<Guid>("CreatedByUserId").HasColumnType("uniqueidentifier");
+                    b.Property<DateTime>("Date").HasColumnType("date");
+                    b.Property<bool>("IsActive").HasColumnType("bit");
+                    b.Property<string>("Reason").IsRequired().HasMaxLength(300).HasColumnType("nvarchar(300)");
+                    b.Property<DateTime?>("UpdatedAt").HasColumnType("datetime2");
+                    b.HasKey("Id");
+                    b.HasIndex("BranchId", "Date").IsUnique().HasFilter("[IsActive] = 1");
+                    b.HasIndex("CreatedByUserId");
+                    b.ToTable("BranchCalendarClosures", (string)null);
+                });
+
             modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.PlacementSession", b =>
                 {
                     b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uniqueidentifier");
@@ -3471,6 +3487,16 @@ namespace Charbagh.Infrastructure.Migrations
                     b.HasIndex("LessonCardexId", "OccurredAtUtc");
                     b.HasIndex("PerformedByUserId");
                     b.ToTable("LessonCardexAudits", (string)null);
+                });
+
+            modelBuilder.Entity("Charbagh.Domain.Entities.Branches.BranchCalendarClosure", b =>
+                {
+                    b.HasOne("Charbagh.Domain.Entities.Branches.Branch", "Branch")
+                        .WithMany().HasForeignKey("BranchId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("Charbagh.Domain.Entities.Identity.User", "CreatedByUser")
+                        .WithMany().HasForeignKey("CreatedByUserId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("Branch");
+                    b.Navigation("CreatedByUser");
                 });
 
             modelBuilder.Entity("Charbagh.Domain.Entities.Education.StudentEducation.LessonCardex", b =>
