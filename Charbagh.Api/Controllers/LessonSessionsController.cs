@@ -65,6 +65,8 @@ public sealed class LessonSessionsController : ControllerBase
                 StudentId = x.LessonAssignment.StudentId,
                 StudentName = x.LessonAssignment.Student.User.FirstName + " " + x.LessonAssignment.Student.User.LastName,
                 x.LessonAssignment.Student.StudentCode,
+                x.ClassroomId,
+                ClassroomName = x.Classroom == null ? null : x.Classroom.Name,
                 InstrumentName = x.LessonAssignment.Instrument.Name,
                 BookTitle = x.LessonAssignment.Book.Title,
                 Status = (int)x.Status,
