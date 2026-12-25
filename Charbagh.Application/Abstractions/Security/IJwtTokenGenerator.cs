@@ -4,7 +4,7 @@ public interface IJwtTokenGenerator
 {
     string GenerateToken(
         Guid userId,
-        Guid branchId,
+        Guid? branchId,
         string mobile,
         string fullName,
         string securityStamp,
