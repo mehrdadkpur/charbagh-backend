@@ -1,74 +1,99 @@
-﻿using Charbagh.Application.Branches.Activate;
+using Charbagh.Api.Authorization;
+using Charbagh.Application.Abstractions.Security;
+using Charbagh.Application.Branches.Activate;
 using Charbagh.Application.Branches.Create;
 using Charbagh.Application.Branches.Deactivate;
 using Charbagh.Application.Branches.GetAll;
 using Charbagh.Application.Branches.GetById;
 using Charbagh.Application.Branches.Update;
+using Charbagh.Domain.Enums;
+using Charbagh.Infrastructure.Persistence.Context;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace Charbagh.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
-public class BranchesController : ControllerBase
+public sealed class BranchesController : ControllerBase
 {
     private readonly ISender _sender;
+    private readonly CharbaghDbContext _context;
 
-    public BranchesController(ISender sender)
+    public BranchesController(ISender sender, CharbaghDbContext context)
     {
         _sender = sender;
+        _context = context;
     }
 
     [HttpPost]
-    public async Task<IActionResult> Create( CreateBranchCommand command,CancellationToken cancellationToken)
+    [HasPermission("Branches", PermissionAction.Create)]
+    public async Task<IActionResult> Create(CreateBranchCommand command, CancellationToken cancellationToken)
     {
         var result = await _sender.Send(command, cancellationToken);
-
-        return CreatedAtAction(
-            nameof(Create),
-            new { id = result.Id },
-            result);
+        return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
     }
 
     [HttpGet("{id:guid}")]
-    public async Task<IActionResult> GetById( Guid id, CancellationToken cancellationToken)
+    [HasPermission("Branches", PermissionAction.View)]
+    public async Task<IActionResult> GetById(Guid id, CancellationToken cancellationToken)
     {
-        var result = await _sender.Send(new GetBranchByIdQuery(id),cancellationToken);
-        return Ok(result);
+        var branch = await _context.Branches.AsNoTracking()
+            .Where(x => x.Id == id)
+            .Select(x => new
+            {
+                x.Id,
+                x.Name,
+                x.Code,
+                x.PhoneNumber,
+                x.Address,
+                x.IsActive,
+                x.CreatedAt,
+                x.UpdatedAt,
+                UserCount = x.UserBranches.Count,
+                ActiveUserCount = x.UserBranches.Count(userBranch => userBranch.IsActive),
+                ClassroomCount = x.Classrooms.Count,
+                InvoiceCount = x.Invoices.Count,
+                PaymentCount = x.Payments.Count
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return branch is null ? NotFound() : Ok(branch);
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAll( CancellationToken cancellationToken)
+    [HasPermission("Branches", PermissionAction.View)]
+    public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
     {
         var result = await _sender.Send(new GetAllBranchesQuery(), cancellationToken);
         return Ok(result);
     }
 
     [HttpPut("{id:guid}")]
-    public async Task<IActionResult> Update( Guid id, UpdateBranchCommand command, CancellationToken cancellationToken)
+    [HasPermission("Branches", PermissionAction.Update)]
+    public async Task<IActionResult> Update(Guid id, UpdateBranchCommand command, CancellationToken cancellationToken)
     {
-        if (id != command.Id)
-            return BadRequest();
-
+        if (id != command.Id) return BadRequest();
         var result = await _sender.Send(command, cancellationToken);
-
         return Ok(result);
     }
 
     [HttpPatch("{id:guid}/activate")]
-    public async Task<IActionResult> Activate( Guid id, CancellationToken cancellationToken)
+    [HasPermission("Branches", PermissionAction.Update)]
+    public async Task<IActionResult> Activate(Guid id, CancellationToken cancellationToken)
     {
-        var result = await _sender.Send( new ActivateBranchCommand(id), cancellationToken);
-
+        var result = await _sender.Send(new ActivateBranchCommand(id), cancellationToken);
         return Ok(result);
     }
 
     [HttpPatch("{id:guid}/deactivate")]
-    public async Task<IActionResult> Deactivate( Guid id,CancellationToken cancellationToken)
+    [HasPermission("Branches", PermissionAction.Update)]
+    public async Task<IActionResult> Deactivate(Guid id, CancellationToken cancellationToken)
     {
         var result = await _sender.Send(new DeactivateBranchCommand(id), cancellationToken);
-
         return Ok(result);
     }
 }
