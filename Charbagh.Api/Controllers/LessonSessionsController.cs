@@ -256,7 +256,34 @@ public sealed class LessonSessionsController : ControllerBase
         if (session is null) return NotFound();
         if (await _ownershipGuard.IsSelfServiceContextAsync(User, cancellationToken)) return Forbid();
         if (!await _ownershipGuard.CanAccessAssignmentAsync(session.LessonAssignmentId, User, cancellationToken)) return NotFound();
+        if (session.Status != LessonSessionStatus.Scheduled)
+            return Conflict(new { message = "فقط جلسه‌ای که هنوز برگزار نشده و در وضعیت برنامه‌ریزی‌شده است قابل لغو است." });
         var result = await _mediator.Send(new CancelLessonSessionCommand(id), cancellationToken);
+        var recipients = await _context.Students
+            .Where(x => x.Id == session.LessonAssignment.StudentId)
+            .Select(x => new
+            {
+                StudentUserId = x.UserId,
+                ParentUserIds = x.StudentParents.Where(link => link.Parent.Status == ParentStatus.Active)
+                    .Select(link => link.Parent.UserId).ToList()
+            }).FirstAsync(cancellationToken);
+        var teacherUserId = await _context.Teachers
+            .Where(x => x.Id == session.LessonAssignment.TeacherId)
+            .Select(x => x.UserId).FirstAsync(cancellationToken);
+        var recipientIds = recipients.ParentUserIds.Append(recipients.StudentUserId)
+            .Append(teacherUserId).Where(x => x != Guid.Empty).Distinct();
+        var dateText = session.SessionDate.ToString("yyyy/MM/dd");
+        var timeText = session.StartTime.HasValue ? session.StartTime.Value.ToString(@"hh\\:mm") : "";
+        foreach (var recipientId in recipientIds)
+        {
+            var isTeacher = recipientId == teacherUserId;
+            _context.UserNotifications.Add(UserNotification.Create(
+                recipientId,
+                "LessonCancelled",
+                "جلسه آموزشی لغو شد",
+                $"جلسه آموزشی تاریخ {dateText}{(timeText.Length > 0 ? " ساعت " + timeText : "")} لغو شد. برای زمان‌بندی مجدد با آموزشگاه هماهنگ کنید.",
+                isTeacher ? "/teacher/schedule" : "/profile"));
+        }
         var slot = await _context.TeacherAvailabilitySlots.FirstOrDefaultAsync(x => x.LessonSessionId == id, cancellationToken);
         if (slot is not null)
         {
