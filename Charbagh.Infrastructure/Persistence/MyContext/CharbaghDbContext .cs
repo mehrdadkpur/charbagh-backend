@@ -15,6 +15,7 @@ public sealed class CharbaghDbContext : DbContext
     public CharbaghDbContext(DbContextOptions<CharbaghDbContext> options): base(options) { }
 
     public DbSet<Branch> Branches => Set<Branch>();
+    public DbSet<BranchCalendarClosure> BranchCalendarClosures => Set<BranchCalendarClosure>();
     public DbSet<Instrument> Instruments => Set<Instrument>();
     public DbSet<InstrumentCategory> InstrumentCategories => Set<InstrumentCategory>();
     public DbSet<User> Users => Set<User>();
