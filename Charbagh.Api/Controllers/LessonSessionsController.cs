@@ -273,7 +273,7 @@ public sealed class LessonSessionsController : ControllerBase
         var recipientIds = recipients.ParentUserIds.Append(recipients.StudentUserId)
             .Append(teacherUserId).Where(x => x != Guid.Empty).Distinct();
         var dateText = session.SessionDate.ToString("yyyy/MM/dd");
-        var timeText = session.StartTime.HasValue ? session.StartTime.Value.ToString(@"hh\\:mm") : "";
+        var timeText = session.StartTime.HasValue ? session.StartTime.Value.ToString(@"hh\:mm") : "";
         foreach (var recipientId in recipientIds)
         {
             var isTeacher = recipientId == teacherUserId;
@@ -286,10 +286,8 @@ public sealed class LessonSessionsController : ControllerBase
         }
         var slot = await _context.TeacherAvailabilitySlots.FirstOrDefaultAsync(x => x.LessonSessionId == id, cancellationToken);
         if (slot is not null)
-        {
             slot.Release(session.LessonAssignmentId, session.Id);
-            await _context.SaveChangesAsync(cancellationToken);
-        }
+        await _context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return Ok(result);
     }
