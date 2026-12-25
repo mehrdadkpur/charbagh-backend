@@ -159,6 +159,7 @@ public sealed class PlacementSessionsController : ControllerBase
             .Select(x => new
             {
                 x.Id, x.EnrollmentRequestId, x.StartAtUtc, x.EndAtUtc, x.Status,
+                StudentId = x.EnrollmentRequest.StudentId,
                 x.AssessedLevel, x.AssessmentNotes, x.ReviewNotes, x.AssessedAtUtc,
                 StudentName = x.EnrollmentRequest.Student.User.FirstName + " " + x.EnrollmentRequest.Student.User.LastName,
                 StudentCode = x.EnrollmentRequest.Student.StudentCode,
