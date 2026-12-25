@@ -58,7 +58,8 @@ public sealed class TeacherAvailabilityController : ControllerBase
             .Where(x => x.BranchId == _currentBranch.BranchId && x.StartAtUtc >= from && x.StartAtUtc < to);
         if (isTeacherContext && !isEducationManager && teacherId.HasValue) query = query.Where(x => x.TeacherId == teacherId.Value);
         var slots = await query.OrderBy(x => x.StartAtUtc)
-            .Select(x => new { x.Id, x.TeacherId, x.StartAtUtc, x.EndAtUtc, x.IsActive,
+            .Select(x => new { x.Id, x.TeacherId, x.StartAtUtc, x.EndAtUtc,
+                IsActive = x.IsActive && !_context.BranchCalendarClosures.Any(c => c.BranchId == x.BranchId && c.IsActive && x.StartAtUtc >= c.Date.AddMinutes(-210) && x.StartAtUtc < c.Date.AddDays(1).AddMinutes(-210)),
                 IsBooked = x.IsBooked || _context.PlacementSessions.Any(p =>
                     p.TeacherId == x.TeacherId &&
                     p.Status != PlacementSessionStatus.Cancelled && p.Status != PlacementSessionStatus.NoShow &&
