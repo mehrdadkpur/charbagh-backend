@@ -414,6 +414,7 @@ public sealed class LessonSchedulingController : ControllerBase
             .Include(x => x.LessonAssignment).ThenInclude(x => x.Student).ThenInclude(x => x.User)
             .Include(x => x.LessonAssignment).ThenInclude(x => x.Teacher).ThenInclude(x => x.User)
             .Include(x => x.LessonAssignment).ThenInclude(x => x.Instrument)
+            .Include(x => x.Attendance)
             .FirstOrDefaultAsync(x => x.Id == sessionId &&
                 x.LessonAssignment.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive) &&
                 x.LessonAssignment.Teacher.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive),
@@ -421,9 +422,11 @@ public sealed class LessonSchedulingController : ControllerBase
         if (session is null) return NotFound(new { message = "جلسه متعلق به شعبه جاری پیدا نشد." });
         if (session.Status != LessonSessionStatus.Scheduled)
             return Conflict(new { message = "فقط کلاس برنامه‌ریزی‌شده‌ای که هنوز شروع نشده قابل تغییر زمان است." });
-        if (session.StartTime.HasValue && session.SessionDate.Date == ToTehranLocal(DateTime.UtcNow).Date &&
-            session.StartTime.Value <= ToTehranLocal(DateTime.UtcNow).TimeOfDay)
-            return Conflict(new { message = "زمان شروع این کلاس فرا رسیده است و دیگر قابل جابه‌جایی نیست." });
+        var nowInTehran = ToTehranLocal(DateTime.UtcNow);
+        if (!session.StartTime.HasValue ||
+            session.SessionDate.Date.Add(session.StartTime.Value) <= nowInTehran ||
+            session.Attendance?.CheckInAt.HasValue == true)
+            return Conflict(new { message = "کلاسی که زمان شروع آن فرا رسیده، در گذشته قرار دارد یا حضور آن ثبت شده است قابل جابه‌جایی نیست." });
 
         var assignment = session.LessonAssignment;
         if (assignment.Teacher.Status != TeacherStatus.Active)
