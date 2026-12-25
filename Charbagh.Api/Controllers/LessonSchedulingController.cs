@@ -195,9 +195,11 @@ public sealed class LessonSchedulingController : ControllerBase
         if (localDate < tehranToday)
             return BadRequest(new { message = "ثبت تعطیلی برای تاریخ گذشته مجاز نیست." });
 
-        var timeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran");
-        var startUtc = TimeZoneInfo.ConvertTimeToUtc(localDate, timeZone);
-        var endUtc = TimeZoneInfo.ConvertTimeToUtc(localDate.AddDays(1), timeZone);
+        var startUtc = ToTehranUtc(localDate);
+        var endUtc = ToTehranUtc(localDate.AddDays(1));
+        var alreadyClosed = await _context.BranchCalendarClosures.AnyAsync(x =>
+            x.BranchId == _currentBranch.BranchId && x.Date == localDate && x.IsActive, cancellationToken);
+        if (alreadyClosed) return Conflict(new { message = "این روز قبلاً در تقویم شعبه مسدود شده است." });
 
         await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var hasLessons = await _context.LessonSessions.AnyAsync(x =>
@@ -396,6 +398,14 @@ public sealed class LessonSchedulingController : ControllerBase
             x.UserBranch.IsActive && x.UserBranch.Branch.IsActive &&
             x.IsActive && x.Role.IsActive && x.Role.Name == "EducationManager",
             cancellationToken);
+    }
+
+    private static DateTime ToTehranUtc(DateTime local)
+    {
+        var unspecified = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+        try { return TimeZoneInfo.ConvertTimeToUtc(unspecified, TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran")); }
+        catch (TimeZoneNotFoundException) { return DateTime.SpecifyKind(unspecified.AddHours(-3.5), DateTimeKind.Utc); }
+        catch (InvalidTimeZoneException) { return DateTime.SpecifyKind(unspecified.AddHours(-3.5), DateTimeKind.Utc); }
     }
 
     private static DateTime ToTehranLocal(DateTime utc)
