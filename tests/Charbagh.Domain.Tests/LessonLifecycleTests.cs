@@ -142,7 +142,7 @@ public sealed class LessonLifecycleTests
 
         Assert.Equal(LessonCardexStatus.Completed, cardex.Status);
         Assert.Throws<InvalidOperationException>(() => cardex.SetSessionFee(300_000m));
-        Assert.Throws<InvalidOperationException>(() => cardex.Reopen(UserId, "  "));
+        Assert.Throws<ArgumentException>(() => cardex.Reopen(UserId, "  "));
 
         cardex.Reopen(UserId, "اصلاح ارزیابی جلسه");
 
