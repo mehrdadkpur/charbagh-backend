@@ -163,6 +163,7 @@ public sealed class PlacementSessionsController : ControllerBase
                 StudentName = x.EnrollmentRequest.Student.User.FirstName + " " + x.EnrollmentRequest.Student.User.LastName,
                 StudentCode = x.EnrollmentRequest.Student.StudentCode,
                 InstrumentName = x.EnrollmentRequest.Instrument.Name,
+                x.ClassroomId,
                 ClassroomName = x.Classroom.Name
             })
             .ToListAsync(cancellationToken);
