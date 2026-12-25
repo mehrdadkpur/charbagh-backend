@@ -101,6 +101,9 @@ public sealed class TeacherAvailabilityController : ControllerBase
 
         var localStart = ToTehranLocal(start);
         var localEnd = ToTehranLocal(end);
+        var isClosedDay = await _context.BranchCalendarClosures.AnyAsync(x =>
+            x.BranchId == _currentBranch.BranchId && x.IsActive && x.Date == localStart.Date, cancellationToken);
+        if (isClosedDay) return Conflict(new { message = "این روز در تقویم شعبه تعطیل یا مسدود شده است." });
         var scheduledSessionOverlap = await _context.LessonSessions.AnyAsync(x =>
             (x.LessonAssignment.TeacherId == teacherId.Value || x.ClassroomId == classroom.Id) &&
             x.Status == LessonSessionStatus.Scheduled &&
