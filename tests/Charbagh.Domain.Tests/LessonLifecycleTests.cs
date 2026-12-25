@@ -96,6 +96,44 @@ public sealed class LessonLifecycleTests
     }
 
     [Fact]
+    public void Attendance_RejectsCheckoutBeforeCheckin()
+    {
+        var sessionId = Guid.NewGuid();
+        var checkIn = DateTime.UtcNow;
+        Assert.Throws<ArgumentException>(() => Attendance.Create(
+            sessionId, AttendanceStatus.Present, checkIn,
+            checkIn.AddMinutes(-1), null, null, UserId));
+    }
+
+    [Fact]
+    public void Attendance_AbsentRecordClearsActualTimes()
+    {
+        var attendance = Attendance.Create(
+            Guid.NewGuid(), AttendanceStatus.Present,
+            DateTime.UtcNow, DateTime.UtcNow.AddMinutes(45),
+            null, null, UserId);
+
+        attendance.Record(
+            AttendanceStatus.Absent, DateTime.UtcNow,
+            DateTime.UtcNow.AddMinutes(45), "عدم حضور", null, UserId);
+
+        Assert.Equal(AttendanceStatus.Absent, attendance.Status);
+        Assert.Null(attendance.CheckInAt);
+        Assert.Null(attendance.CheckOutAt);
+    }
+
+    [Fact]
+    public void Attendance_RejectsInvalidRecorder()
+    {
+        var attendance = Attendance.Create(
+            Guid.NewGuid(), AttendanceStatus.Present,
+            null, null, null, null, UserId);
+
+        Assert.Throws<ArgumentException>(() => attendance.Record(
+            AttendanceStatus.Present, null, null, null, null, Guid.Empty));
+    }
+
+    [Fact]
     public void Cardex_CompletionLocksEditing_AndCanBeReopenedWithReasonBeforeInvoice()
     {
         var cardex = LessonCardex.Create(Guid.NewGuid());
