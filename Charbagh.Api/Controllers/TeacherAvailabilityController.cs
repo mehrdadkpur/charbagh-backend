@@ -69,6 +69,23 @@ public sealed class TeacherAvailabilityController : ControllerBase
         return Ok(slots);
     }
 
+    [HttpGet("branch-closures")]
+    public async Task<IActionResult> GetBranchClosures(CancellationToken cancellationToken)
+    {
+        if (!_currentBranch.HasBranch) return Forbid();
+        var isTeacher = await _ownershipGuard.IsActiveTeacherContextAsync(User, cancellationToken);
+        var isManager = await IsEducationManagerAsync(cancellationToken);
+        if (!isTeacher && !isManager) return Forbid();
+        var today = ToTehranLocal(DateTime.UtcNow).Date;
+        var closures = await _context.BranchCalendarClosures.AsNoTracking()
+            .Where(x => x.BranchId == _currentBranch.BranchId && x.IsActive &&
+                x.Date >= today.AddDays(-60) && x.Date < today.AddDays(60))
+            .OrderBy(x => x.Date)
+            .Select(x => new { x.Id, x.Date, x.Reason })
+            .ToListAsync(cancellationToken);
+        return Ok(closures);
+    }
+
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateTeacherAvailabilityRequest request, CancellationToken cancellationToken)
     {
