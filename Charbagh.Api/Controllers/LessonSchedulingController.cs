@@ -1,6 +1,7 @@
 using System.Data;
 using Charbagh.Application.Abstractions.Security;
 using Charbagh.Domain.Entities.Education.StudentEducation;
+using Charbagh.Domain.Entities.Branches;
 using Charbagh.Domain.Entities.Identity;
 using Charbagh.Domain.Enums;
 using Charbagh.Infrastructure.Persistence.Context;
@@ -173,7 +174,71 @@ public sealed class LessonSchedulingController : ControllerBase
                 ClassroomName = x.Classroom.Name, ClassroomCapacity = x.Classroom.Capacity
             }).ToListAsync(cancellationToken);
 
-        return Ok(new { lessons, placements, availability });
+        var closures = await _context.BranchCalendarClosures.AsNoTracking()
+            .Where(x => x.BranchId == _currentBranch.BranchId && x.IsActive && x.Date >= localFrom.Date && x.Date < localTo.Date.AddDays(1))
+            .OrderBy(x => x.Date)
+            .Select(x => new { x.Id, x.Date, x.Reason })
+            .ToListAsync(cancellationToken);
+
+        return Ok(new { lessons, placements, availability, closures });
+    }
+
+    [HttpPost("closures")]
+    public async Task<IActionResult> CreateClosure([FromBody] CreateCalendarClosureRequest request, CancellationToken cancellationToken)
+    {
+        if (!await IsEducationManagerAsync(cancellationToken)) return Forbid();
+        if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 300)
+            return BadRequest(new { message = "علت تعطیلی الزامی و حداکثر ۳۰۰ نویسه است." });
+
+        var localDate = DateTime.SpecifyKind(request.Date.Date, DateTimeKind.Unspecified);
+        var tehranToday = ToTehranLocal(DateTime.UtcNow).Date;
+        if (localDate < tehranToday)
+            return BadRequest(new { message = "ثبت تعطیلی برای تاریخ گذشته مجاز نیست." });
+
+        var timeZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Tehran");
+        var startUtc = TimeZoneInfo.ConvertTimeToUtc(localDate, timeZone);
+        var endUtc = TimeZoneInfo.ConvertTimeToUtc(localDate.AddDays(1), timeZone);
+
+        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var hasLessons = await _context.LessonSessions.AnyAsync(x =>
+            x.SessionDate >= localDate && x.SessionDate < localDate.AddDays(1) &&
+            x.Status != LessonSessionStatus.Cancelled &&
+            x.LessonAssignment.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive), cancellationToken);
+        var hasPlacements = await _context.PlacementSessions.AnyAsync(x =>
+            x.StartAtUtc < endUtc && x.EndAtUtc > startUtc &&
+            x.Status != PlacementSessionStatus.Cancelled && x.Status != PlacementSessionStatus.NoShow &&
+            x.EnrollmentRequest.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive), cancellationToken);
+        var hasVisits = await _context.EnrollmentRequests.AnyAsync(x =>
+            x.Status == EnrollmentRequestStatus.Approved &&
+            x.VisitStartAtUtc < endUtc && x.VisitEndAtUtc > startUtc &&
+            x.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive), cancellationToken);
+        if (hasLessons || hasPlacements || hasVisits)
+            return Conflict(new { message = "برای این روز کلاس، تعیین سطح یا مراجعه حضوری برنامه‌ریزی شده است؛ ابتدا برنامه‌های موجود را تعیین تکلیف کنید." });
+
+        var slots = await _context.TeacherAvailabilitySlots
+            .Where(x => x.BranchId == _currentBranch.BranchId && x.IsActive && x.StartAtUtc < endUtc && x.EndAtUtc > startUtc)
+            .ToListAsync(cancellationToken);
+        if (slots.Any(x => x.IsBooked))
+            return Conflict(new { message = "این روز دارای بازه رزروشده است و ابتدا باید برنامه آن جلسه تعیین تکلیف شود." });
+
+        foreach (var slot in slots) slot.Deactivate();
+        var closure = BranchCalendarClosure.Create(_currentBranch.BranchId, localDate, request.Reason, _currentUser.UserId);
+        _context.BranchCalendarClosures.Add(closure);
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return CreatedAtAction(nameof(GetCalendar), new { }, new { closure.Id, closure.Date, closure.Reason });
+    }
+
+    [HttpDelete("closures/{id:guid}")]
+    public async Task<IActionResult> DeactivateClosure(Guid id, CancellationToken cancellationToken)
+    {
+        if (!await IsEducationManagerAsync(cancellationToken)) return Forbid();
+        var closure = await _context.BranchCalendarClosures.FirstOrDefaultAsync(x =>
+            x.Id == id && x.BranchId == _currentBranch.BranchId && x.IsActive, cancellationToken);
+        if (closure is null) return NotFound();
+        closure.Deactivate();
+        await _context.SaveChangesAsync(cancellationToken);
+        return NoContent();
     }
 
     [HttpPost]
@@ -242,6 +307,10 @@ public sealed class LessonSchedulingController : ControllerBase
 
         var localStart = ToTehranLocal(slot.StartAtUtc);
         var localEnd = ToTehranLocal(slot.EndAtUtc);
+        var isClosedDay = await _context.BranchCalendarClosures.AnyAsync(x =>
+            x.BranchId == _currentBranch.BranchId && x.IsActive && x.Date == localStart.Date, cancellationToken);
+        if (isClosedDay)
+            return Conflict(new { message = "این روز در تقویم شعبه تعطیل یا مسدود شده است." });
         var overlap = await _context.LessonSessions.AnyAsync(x =>
             (x.LessonAssignment.TeacherId == assignment.TeacherId || x.LessonAssignment.StudentId == assignment.StudentId || x.ClassroomId == slot.ClassroomId) &&
             x.Status == LessonSessionStatus.Scheduled &&
@@ -339,3 +408,4 @@ public sealed class LessonSchedulingController : ControllerBase
 }
 
 public sealed record ScheduleLessonRequest(Guid AssignmentId, Guid AvailabilitySlotId);
+public sealed record CreateCalendarClosureRequest(DateTime Date, string Reason);
