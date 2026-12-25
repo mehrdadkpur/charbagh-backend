@@ -71,6 +71,21 @@ public sealed class LessonSessionsController : ControllerBase
                 BookTitle = x.LessonAssignment.Book.Title,
                 Status = (int)x.Status,
                 AttendanceStatus = x.Attendance == null ? (int?)null : (int?)x.Attendance.Status,
+                CardexStatus = _context.LessonCardexes
+                    .Where(cardex => cardex.LessonSessionId == x.Id)
+                    .Select(cardex => (int?)cardex.Status)
+                    .FirstOrDefault(),
+                AuditHistory = _context.LessonCardexAudits
+                    .Where(audit => audit.LessonCardex.LessonSessionId == x.Id)
+                    .OrderByDescending(audit => audit.OccurredAtUtc)
+                    .Take(5)
+                    .Select(audit => new
+                    {
+                        audit.Action,
+                        audit.Reason,
+                        audit.OccurredAtUtc,
+                        PerformedBy = audit.PerformedByUser.FirstName + " " + audit.PerformedByUser.LastName
+                    }).ToList(),
                 CheckInAt = x.Attendance == null ? null : x.Attendance.CheckInAt,
                 CheckOutAt = x.Attendance == null ? null : x.Attendance.CheckOutAt,
                 PracticeCount = x.PracticeAssignments.Count,
