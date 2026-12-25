@@ -282,28 +282,26 @@ public sealed class AuthenticationController : ControllerBase
         if (!codeValid || user is null)
             return Unauthorized(new { message = "کد ورود نادرست، منقضی یا حساب کاربری غیرفعال است." });
 
-        var branch = await _context.UserBranches
-            .Where(x => x.UserId == user.Id && x.IsActive && x.Branch.IsActive)
-            .OrderByDescending(x => x.IsDefault)
+        var branchContext = await _context.UserBranchRoles
+            .Where(x => x.UserBranch.UserId == user.Id &&
+                x.UserBranch.IsActive && x.UserBranch.Branch.IsActive &&
+                x.IsActive && x.Role.IsActive)
+            .OrderByDescending(x => x.UserBranch.IsDefault)
+            .ThenBy(x => x.AssignedAt)
+            .Select(x => new { BranchId = x.UserBranch.BranchId, RoleId = x.Id })
             .FirstOrDefaultAsync(cancellationToken);
-        if (branch is null)
-            return Unauthorized(new { message = "برای این حساب شعبه فعالی تعریف نشده است." });
 
-        var activeRole = await _context.UserBranchRoles
-            .Where(x => x.UserBranchId == branch.Id && x.IsActive && x.Role.IsActive)
-            .OrderBy(x => x.AssignedAt)
-            .FirstOrDefaultAsync(cancellationToken);
-        if (activeRole is null)
-            return Unauthorized(new { message = "برای این حساب نقش فعالی تعریف نشده است." });
+        Guid? branchId = branchContext?.BranchId;
+        Guid? roleId = branchContext?.RoleId;
 
         var accessToken = _jwtTokenGenerator.GenerateToken(
-            user.Id, branch.BranchId, user.Mobile, user.FullName, user.SecurityStamp, activeRole.Id);
+            user.Id, branchId, user.Mobile, user.FullName, user.SecurityStamp, roleId);
         var refreshTokenValue = _refreshTokenGenerator.Generate();
         var refreshDays = _configuration.GetValue<int?>("Jwt:RefreshTokenDays") ?? 30;
         var refreshToken = RefreshToken.Create(
             user.Id, refreshTokenValue, DateTime.UtcNow.AddDays(refreshDays),
             HttpContext.Connection.RemoteIpAddress?.ToString(),
-            Request.Headers["User-Agent"].ToString(), loginHistoryId: null, branchId: branch.BranchId, userBranchRoleId: activeRole.Id);
+            Request.Headers["User-Agent"].ToString(), loginHistoryId: null, branchId: branchId, userBranchRoleId: roleId);
         var history = LoginHistory.Create(user.Id, mobile, true,
             ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(),
             userAgent: Request.Headers["User-Agent"].ToString());
@@ -312,7 +310,7 @@ public sealed class AuthenticationController : ControllerBase
         _context.LoginHistories.Add(history);
         await _context.SaveChangesAsync(cancellationToken);
 
-        return Ok(new LoginResponse(user.Id, branch.BranchId, activeRole.Id,
+        return Ok(new LoginResponse(user.Id, branchId ?? Guid.Empty, roleId ?? Guid.Empty,
             user.FirstName, user.LastName, user.Mobile, user.FullName, accessToken, refreshTokenValue));
     }
 
