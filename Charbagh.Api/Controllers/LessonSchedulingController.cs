@@ -73,15 +73,7 @@ public sealed class LessonSchedulingController : ControllerBase
                 cancellationToken);
             string? blockedReason = canSchedule ? null : "تخصص این ساز برای مدرس غیرفعال شده است.";
 
-            if (canSchedule && item.Status == (int)LessonAssignmentStatus.AwaitingFirstSession)
-            {
-                var marker = "CB-INITIAL-ASSIGNMENT:" + item.Id.ToString("D");
-                canSchedule = await _context.Invoices.AnyAsync(x =>
-                    x.StudentId == item.StudentId && x.Description != null &&
-                    x.Description.Contains(marker) && x.Status == InvoiceStatus.Paid, cancellationToken);
-                if (!canSchedule) blockedReason = "فاکتور جلسه اول هنوز تسویه نشده است.";
-            }
-            else if (canSchedule && item.Status == (int)LessonAssignmentStatus.Active)
+            if (canSchedule)
             {
                 var hasScheduledSession = await _context.LessonSessions.AnyAsync(x =>
                     x.LessonAssignmentId == item.Id && x.Status == LessonSessionStatus.Scheduled, cancellationToken);
@@ -90,7 +82,15 @@ public sealed class LessonSchedulingController : ControllerBase
                     canSchedule = false;
                     blockedReason = "برای این تخصیص جلسه برنامه‌ریزی‌شده وجود دارد.";
                 }
-                else
+                else if (item.Status == (int)LessonAssignmentStatus.AwaitingFirstSession)
+                {
+                    var marker = "CB-INITIAL-ASSIGNMENT:" + item.Id.ToString("D");
+                    canSchedule = await _context.Invoices.AnyAsync(x =>
+                        x.StudentId == item.StudentId && x.Description != null &&
+                        x.Description.Contains(marker) && x.Status == InvoiceStatus.Paid, cancellationToken);
+                    if (!canSchedule) blockedReason = "فاکتور جلسه اول هنوز تسویه نشده است.";
+                }
+                else if (item.Status == (int)LessonAssignmentStatus.Active)
                 {
                     var lastCompleted = await _context.LessonSessions
                         .Where(x => x.LessonAssignmentId == item.Id && x.Status == LessonSessionStatus.Completed)
@@ -284,6 +284,11 @@ public sealed class LessonSchedulingController : ControllerBase
         if (!teacherSupportsInstrument)
             return Conflict(new { message = "تخصص فعال این ساز برای مدرس ثبت نشده است." });
 
+        var hasScheduledSession = await _context.LessonSessions.AnyAsync(x =>
+            x.LessonAssignmentId == assignment.Id && x.Status == LessonSessionStatus.Scheduled, cancellationToken);
+        if (hasScheduledSession)
+            return Conflict(new { message = "برای این تخصیص جلسه برنامه‌ریزی‌شده دیگری وجود دارد." });
+
         if (assignment.Status == LessonAssignmentStatus.AwaitingFirstSession)
         {
             var marker = "CB-INITIAL-ASSIGNMENT:" + assignment.Id.ToString("D");
@@ -293,11 +298,6 @@ public sealed class LessonSchedulingController : ControllerBase
         }
         else
         {
-            var hasScheduledSession = await _context.LessonSessions.AnyAsync(x =>
-                x.LessonAssignmentId == assignment.Id && x.Status == LessonSessionStatus.Scheduled, cancellationToken);
-            if (hasScheduledSession)
-                return Conflict(new { message = "برای این تخصیص جلسه برنامه‌ریزی‌شده دیگری وجود دارد." });
-
             var lastCompleted = await _context.LessonSessions
                 .Where(x => x.LessonAssignmentId == assignment.Id && x.Status == LessonSessionStatus.Completed)
                 .OrderByDescending(x => x.SessionDate).ThenByDescending(x => x.StartTime)
