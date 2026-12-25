@@ -222,6 +222,10 @@ public sealed class LessonSchedulingController : ControllerBase
                     p.TeacherId == x.TeacherId &&
                     p.Status != PlacementSessionStatus.Cancelled && p.Status != PlacementSessionStatus.NoShow &&
                     p.StartAtUtc < x.EndAtUtc && p.EndAtUtc > x.StartAtUtc),
+                HasIntakeVisitConflict = _context.EnrollmentRequests.Any(visit =>
+                    (visit.VisitClassroomId == x.ClassroomId || visit.TeacherId == x.TeacherId) &&
+                    visit.Status == EnrollmentRequestStatus.Approved && !visit.IntakeCompletedAt.HasValue &&
+                    visit.VisitStartAtUtc < x.EndAtUtc && visit.VisitEndAtUtc > x.StartAtUtc),
                 x.ClassroomId,
                 ClassroomName = x.Classroom.Name, ClassroomCapacity = x.Classroom.Capacity
             }).ToListAsync(cancellationToken);
