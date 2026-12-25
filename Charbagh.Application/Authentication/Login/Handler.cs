@@ -76,9 +76,9 @@ public sealed class LoginHandler : IRequestHandler<LoginCommand, LoginResponse>
         var userBranch = await _userBranchRepository.GetDefaultByUserIdAsync(user.Id, cancellationToken);
         var activeUserBranchRole = userBranch is not null &&
             userBranch.IsActive &&
-            userBranch.Branch.IsActive
+            userBranch.Branch is { IsActive: true }
                 ? userBranch.UserBranchRoles
-                    .Where(x => x.IsActive && x.Role.IsActive)
+                    .Where(x => x.IsActive && x.Role is { IsActive: true })
                     .OrderBy(x => x.AssignedAt)
                     .FirstOrDefault()
                 : null;
