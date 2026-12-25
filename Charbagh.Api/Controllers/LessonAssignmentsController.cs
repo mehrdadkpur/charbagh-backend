@@ -541,11 +541,25 @@ public sealed class LessonAssignmentsController : ControllerBase
     {
         if (_currentUser.UserId == Guid.Empty)
             return Unauthorized();
-        if (!_currentBranch.HasBranch || !await _ownershipGuard.IsStudentContextAsync(User, cancellationToken)) return Forbid();
+        if (!_currentBranch.HasBranch)
+            return Forbid();
+
+        var isStudentContext = await _ownershipGuard.IsStudentContextAsync(User, cancellationToken);
+        var isParentContext = !isStudentContext &&
+            await _ownershipGuard.IsParentContextAsync(User, cancellationToken);
+        if (!isStudentContext && !isParentContext)
+            return Forbid();
 
         var assignments = await _context.LessonAssignments
             .AsNoTracking()
-            .Where(x => x.Student.UserId == _currentUser.UserId && x.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+            .Where(x =>
+                x.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive) &&
+                (isStudentContext
+                    ? x.Student.UserId == _currentUser.UserId
+                    : _context.StudentParents.Any(relation =>
+                        relation.StudentId == x.StudentId &&
+                        relation.Parent.UserId == _currentUser.UserId &&
+                        relation.Parent.Status == ParentStatus.Active)))
             .OrderByDescending(x => x.StartDate)
             .Select(x => new
             {
