@@ -250,7 +250,7 @@ public sealed class LessonSessionsController : ControllerBase
     [Authorize]
     [HasPermission("LessonSessions", PermissionAction.Update)]
     [HttpPatch("{id:guid}/cancel")]
-    public async Task<IActionResult> Cancel(Guid id, CancellationToken cancellationToken)
+    public async Task<IActionResult> Cancel(Guid id, [FromBody] CancelLessonRequest? request, CancellationToken cancellationToken)
     {
         await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var session = await _context.LessonSessions.Include(x => x.LessonAssignment)
@@ -260,7 +260,20 @@ public sealed class LessonSessionsController : ControllerBase
         if (!await _ownershipGuard.CanAccessAssignmentAsync(session.LessonAssignmentId, User, cancellationToken)) return NotFound();
         if (session.Status != LessonSessionStatus.Scheduled)
             return Conflict(new { message = "فقط جلسه‌ای که هنوز برگزار نشده و در وضعیت برنامه‌ریزی‌شده است قابل لغو است." });
+        var cancellationReason = string.IsNullOrWhiteSpace(request?.Reason)
+            ? "لغو توسط مسئول آموزش"
+            : request.Reason.Trim();
+        if (cancellationReason.Length > 500)
+            return BadRequest(new { message = "دلیل لغو نمی‌تواند بیشتر از ۵۰۰ نویسه باشد." });
         var result = await _mediator.Send(new CancelLessonSessionCommand(id), cancellationToken);
+        var cardex = await _context.LessonCardexes.FirstOrDefaultAsync(x => x.LessonSessionId == id, cancellationToken);
+        if (cardex is null)
+        {
+            cardex = LessonCardex.Create(id);
+            _context.LessonCardexes.Add(cardex);
+        }
+        _context.LessonCardexAudits.Add(LessonCardexAudit.Create(
+            cardex.Id, "Cancelled", cancellationReason, _currentUser.UserId));
         var recipients = await _context.Students
             .Where(x => x.Id == session.LessonAssignment.StudentId)
             .Select(x => new
@@ -283,7 +296,7 @@ public sealed class LessonSessionsController : ControllerBase
                 recipientId,
                 "LessonCancelled",
                 "جلسه آموزشی لغو شد",
-                $"جلسه آموزشی تاریخ {dateText}{(timeText.Length > 0 ? " ساعت " + timeText : "")} لغو شد. برای زمان‌بندی مجدد با آموزشگاه هماهنگ کنید.",
+                $"جلسه آموزشی تاریخ {dateText}{(timeText.Length > 0 ? " ساعت " + timeText : "")} لغو شد. دلیل: {cancellationReason}. برای زمان‌بندی مجدد با آموزشگاه هماهنگ کنید.",
                 isTeacher ? "/teacher/schedule" : "/profile"));
         }
         var slot = await _context.TeacherAvailabilitySlots.FirstOrDefaultAsync(x => x.LessonSessionId == id, cancellationToken);
@@ -335,3 +348,5 @@ public sealed class LessonSessionsController : ControllerBase
         return StatusCode(StatusCodes.Status410Gone, new { message = "تغییر زمان جلسه باید از گردش زمان‌بندی مسئول آموزش انجام شود." });
     }
 }
+
+public sealed record CancelLessonRequest(string? Reason);
