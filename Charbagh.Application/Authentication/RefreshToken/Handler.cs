@@ -70,18 +70,26 @@ public sealed class RefreshTokenHandler
 
         var userBranches = await _userBranchRepository.GetByUserIdAsync(user.Id, cancellationToken);
         var userBranch = currentRefreshToken.BranchId.HasValue
-            ? userBranches.FirstOrDefault(x => x.BranchId == currentRefreshToken.BranchId.Value && x.IsActive && x.Branch.IsActive)
-            : userBranches.FirstOrDefault(x => x.IsDefault && x.IsActive && x.Branch.IsActive);
-        if (userBranch is null)
-            throw new UnauthorizedAccessException("No active branch is assigned to this refresh session.");
-
-        var activeUserBranchRole = currentRefreshToken.UserBranchRoleId.HasValue
-            ? userBranch.UserBranchRoles.FirstOrDefault(x => x.Id == currentRefreshToken.UserBranchRoleId.Value)
+            ? userBranches.FirstOrDefault(x =>
+                x.BranchId == currentRefreshToken.BranchId.Value &&
+                x.IsActive && x.Branch.IsActive)
             : null;
-        activeUserBranchRole ??= userBranch.UserBranchRoles.OrderBy(x => x.AssignedAt).FirstOrDefault();
-        if (activeUserBranchRole is null)
-            throw new UnauthorizedAccessException("No active role is assigned to this refresh session.");
-        var branchId = userBranch.BranchId;
+
+        var activeUserBranchRole = userBranch is null
+            ? null
+            : currentRefreshToken.UserBranchRoleId.HasValue
+                ? userBranch.UserBranchRoles.FirstOrDefault(x =>
+                    x.Id == currentRefreshToken.UserBranchRoleId.Value &&
+                    x.IsActive && x.Role.IsActive)
+                : userBranch.UserBranchRoles
+                    .Where(x => x.IsActive && x.Role.IsActive)
+                    .OrderBy(x => x.AssignedAt)
+                    .FirstOrDefault();
+
+        // Revoking branch access must not revoke the user's ability to keep their
+        // personal account session. Drop branch claims and continue account-only.
+        Guid? branchId = activeUserBranchRole is null ? null : userBranch!.BranchId;
+        Guid? roleId = activeUserBranchRole?.Id;
 
         var newAccessToken =
             _jwtTokenGenerator.GenerateToken(
@@ -90,7 +98,7 @@ public sealed class RefreshTokenHandler
                 user.Mobile,
                 user.FullName,
                 user.SecurityStamp,
-                activeUserBranchRole.Id);
+                roleId);
 
         var newRefreshTokenValue =
             _refreshTokenGenerator.Generate();
@@ -109,7 +117,7 @@ public sealed class RefreshTokenHandler
                 currentRefreshToken.DeviceName,
                 currentRefreshToken.LoginHistoryId,
                 branchId,
-                activeUserBranchRole.Id);
+                roleId);
 
         currentRefreshToken.Replace(
             newRefreshTokenValue);
