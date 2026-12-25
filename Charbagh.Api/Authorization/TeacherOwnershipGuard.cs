@@ -350,7 +350,10 @@ public sealed class TeacherOwnershipGuard
     public async Task<bool> CanEditSessionCardexAsync(Guid lessonSessionId, CancellationToken cancellationToken)
     {
         return await _context.LessonCardexes.AsNoTracking().AnyAsync(x =>
-            x.LessonSessionId == lessonSessionId && x.Status == LessonCardexStatus.Open,
+            x.LessonSessionId == lessonSessionId &&
+            x.Status == LessonCardexStatus.Open &&
+            (x.LessonSession.Status == LessonSessionStatus.Scheduled ||
+             x.LessonSession.Status == LessonSessionStatus.Completed),
             cancellationToken);
     }
 
