@@ -81,17 +81,31 @@ public sealed class LessonSchedulingController : ControllerBase
                     x.Description.Contains(marker) && x.Status == InvoiceStatus.Paid, cancellationToken);
                 if (!canSchedule) blockedReason = "فاکتور جلسه اول هنوز تسویه نشده است.";
             }
-            else if (canSchedule && item.LastSession is not null)
+            else if (canSchedule && item.Status == (int)LessonAssignmentStatus.Active)
             {
-                if (item.LastSession.Status == (int)LessonSessionStatus.Scheduled)
+                var hasScheduledSession = await _context.LessonSessions.AnyAsync(x =>
+                    x.LessonAssignmentId == item.Id && x.Status == LessonSessionStatus.Scheduled, cancellationToken);
+                if (hasScheduledSession)
                 {
                     canSchedule = false;
                     blockedReason = "برای این تخصیص جلسه برنامه‌ریزی‌شده وجود دارد.";
                 }
-                else if (item.LastSession.Status == (int)LessonSessionStatus.Completed && !item.LastSession.InvoicePaid)
+                else
                 {
-                    canSchedule = false;
-                    blockedReason = "فاکتور جلسه قبلی هنوز تسویه نشده است.";
+                    var lastCompleted = await _context.LessonSessions
+                        .Where(x => x.LessonAssignmentId == item.Id && x.Status == LessonSessionStatus.Completed)
+                        .OrderByDescending(x => x.SessionDate).ThenByDescending(x => x.StartTime)
+                        .Select(x => new
+                        {
+                            InvoicePaid = _context.LessonCardexes
+                                .Where(cardex => cardex.LessonSessionId == x.Id && cardex.InvoiceId.HasValue)
+                                .Any(cardex => cardex.Invoice != null && cardex.Invoice.Status == InvoiceStatus.Paid)
+                        }).FirstOrDefaultAsync(cancellationToken);
+                    if (lastCompleted is not null && !lastCompleted.InvoicePaid)
+                    {
+                        canSchedule = false;
+                        blockedReason = "فاکتور جلسه قبلی هنوز تسویه نشده است.";
+                    }
                 }
             }
 
@@ -279,22 +293,23 @@ public sealed class LessonSchedulingController : ControllerBase
         }
         else
         {
-            var lastSession = await _context.LessonSessions
-                .Where(x => x.LessonAssignmentId == assignment.Id)
+            var hasScheduledSession = await _context.LessonSessions.AnyAsync(x =>
+                x.LessonAssignmentId == assignment.Id && x.Status == LessonSessionStatus.Scheduled, cancellationToken);
+            if (hasScheduledSession)
+                return Conflict(new { message = "برای این تخصیص جلسه برنامه‌ریزی‌شده دیگری وجود دارد." });
+
+            var lastCompleted = await _context.LessonSessions
+                .Where(x => x.LessonAssignmentId == assignment.Id && x.Status == LessonSessionStatus.Completed)
                 .OrderByDescending(x => x.SessionDate).ThenByDescending(x => x.StartTime)
+                .Select(x => new { x.Id })
                 .FirstOrDefaultAsync(cancellationToken);
-            if (lastSession is not null)
+            if (lastCompleted is not null)
             {
-                if (lastSession.Status == LessonSessionStatus.Scheduled)
-                    return Conflict(new { message = "برای این تخصیص جلسه برنامه‌ریزی‌شده دیگری وجود دارد." });
-                if (lastSession.Status == LessonSessionStatus.Completed)
-                {
-                    var previousInvoicePaid = await _context.LessonCardexes.AnyAsync(c =>
-                        c.LessonSessionId == lastSession.Id && c.InvoiceId.HasValue &&
-                        c.Invoice != null && c.Invoice.Status == InvoiceStatus.Paid, cancellationToken);
-                    if (!previousInvoicePaid)
-                        return Conflict(new { message = "ابتدا باید فاکتور جلسه قبلی تسویه شود." });
-                }
+                var previousInvoicePaid = await _context.LessonCardexes.AnyAsync(cardex =>
+                    cardex.LessonSessionId == lastCompleted.Id && cardex.InvoiceId.HasValue &&
+                    cardex.Invoice != null && cardex.Invoice.Status == InvoiceStatus.Paid, cancellationToken);
+                if (!previousInvoicePaid)
+                    return Conflict(new { message = "ابتدا باید فاکتور جلسه قبلی تسویه شود." });
             }
         }
 
