@@ -431,11 +431,8 @@ public sealed class LessonSchedulingController : ControllerBase
         var oldSlot = await _context.TeacherAvailabilitySlots
             .FirstOrDefaultAsync(x => x.LessonSessionId == session.Id && x.IsBooked &&
                 x.LessonAssignmentId == assignment.Id, cancellationToken);
-        if (oldSlot is null)
-            return Conflict(new { message = "بازه رزروشده قبلی پیدا نشد؛ برای جلوگیری از آزادسازی اشتباه، تغییر زمان انجام نشد." });
-        if (oldSlot.Id == request.AvailabilitySlotId)
-            return BadRequest(new { message = "بازه انتخابی با زمان فعلی کلاس یکسان است." });
-
+        // Older scheduled sessions may predate availability-slot linkage. In that case
+        // allow the move, while never releasing an unrelated slot.
         var newSlot = await _context.TeacherAvailabilitySlots
             .FirstOrDefaultAsync(x => x.Id == request.AvailabilitySlotId &&
                 x.TeacherId == assignment.TeacherId && x.BranchId == _currentBranch.BranchId &&
@@ -498,7 +495,8 @@ public sealed class LessonSchedulingController : ControllerBase
             _context.LessonCardexes.Add(auditCardex);
         }
 
-        oldSlot.Release(assignment.Id, session.Id);
+        if (oldSlot is not null)
+            oldSlot.Release(assignment.Id, session.Id);
         newSlot.Reserve(assignment.Id, session.Id);
         session.Update(localStart.Date, localStart.TimeOfDay, localEnd.TimeOfDay,
             (int)(newSlot.EndAtUtc - newSlot.StartAtUtc).TotalMinutes, "تغییر زمان توسط مسئول آموزش");
