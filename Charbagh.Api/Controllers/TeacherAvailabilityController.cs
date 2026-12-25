@@ -107,8 +107,10 @@ public sealed class TeacherAvailabilityController : ControllerBase
         var overlaps = await _context.TeacherAvailabilitySlots.AnyAsync(x => x.IsActive &&
             ((x.TeacherId == teacherId.Value) || (x.ClassroomId == classroom.Id)) &&
             x.StartAtUtc < end && x.EndAtUtc > start, cancellationToken);
-        var visitOverlap = await _context.EnrollmentRequests.AnyAsync(x => x.VisitClassroomId == classroom.Id &&
-            x.Status == EnrollmentRequestStatus.Approved && x.VisitStartAtUtc < end && x.VisitEndAtUtc > start, cancellationToken);
+        var visitOverlap = await _context.EnrollmentRequests.AnyAsync(x =>
+            (x.VisitClassroomId == classroom.Id || x.TeacherId == teacherId.Value) &&
+            x.Status == EnrollmentRequestStatus.Approved && !x.IntakeCompletedAt.HasValue &&
+            x.VisitStartAtUtc < end && x.VisitEndAtUtc > start, cancellationToken);
         var placementOverlap = await _context.PlacementSessions.AnyAsync(x =>
             (x.TeacherId == teacherId.Value || x.ClassroomId == classroom.Id) &&
             x.Status != PlacementSessionStatus.Cancelled && x.Status != PlacementSessionStatus.NoShow &&
