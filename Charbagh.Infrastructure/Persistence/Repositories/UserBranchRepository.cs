@@ -67,7 +67,9 @@ namespace Charbagh.Infrastructure.Persistence.Repositories
         public async Task<UserBranch?> GetDefaultByUserIdAsync(Guid userId, CancellationToken cancellationToken)
         {
             return await _context.UserBranches
+                .Include(x => x.Branch)
                 .Include(x => x.UserBranchRoles.Where(role => role.IsActive && role.Role.IsActive))
+                    .ThenInclude(role => role.Role)
                 .FirstOrDefaultAsync(
                     x => x.UserId == userId && x.IsDefault && x.IsActive,
                     cancellationToken);
