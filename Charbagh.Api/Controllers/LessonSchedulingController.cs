@@ -150,7 +150,23 @@ public sealed class LessonSchedulingController : ControllerBase
                 InstrumentId = x.LessonAssignment.InstrumentId,
                 InstrumentName = x.LessonAssignment.Instrument.Name,
                 ClassroomId = x.ClassroomId,
-                ClassroomName = x.Classroom == null ? null : x.Classroom.Name
+                ClassroomName = x.Classroom == null ? null : x.Classroom.Name,
+                AttendanceStatus = x.Attendance == null ? (int?)null : (int?)x.Attendance.Status,
+                CardexStatus = _context.LessonCardexes
+                    .Where(cardex => cardex.LessonSessionId == x.Id)
+                    .Select(cardex => (int?)cardex.Status)
+                    .FirstOrDefault(),
+                AuditHistory = _context.LessonCardexAudits
+                    .Where(audit => audit.LessonCardex.LessonSessionId == x.Id)
+                    .OrderByDescending(audit => audit.OccurredAtUtc)
+                    .Take(5)
+                    .Select(audit => new
+                    {
+                        audit.Action,
+                        audit.Reason,
+                        audit.OccurredAtUtc,
+                        PerformedBy = audit.PerformedByUser.FirstName + " " + audit.PerformedByUser.LastName
+                    }).ToList()
             }).ToListAsync(cancellationToken);
 
         var placements = await _context.PlacementSessions.AsNoTracking()
