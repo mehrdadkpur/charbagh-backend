@@ -218,8 +218,9 @@ public sealed class LessonSchedulingController : ControllerBase
                 x.Id, x.TeacherId, TeacherName = x.Teacher.User.FirstName + " " + x.Teacher.User.LastName,
                 x.StartAtUtc, x.EndAtUtc,
                 IsActive = x.IsActive && !_context.BranchCalendarClosures.Any(c => c.BranchId == x.BranchId && c.IsActive && x.StartAtUtc >= c.Date.AddMinutes(-210) && x.StartAtUtc < c.Date.AddDays(1).AddMinutes(-210)),
-                IsBooked = x.IsBooked || _context.PlacementSessions.Any(p =>
-                    p.TeacherId == x.TeacherId &&
+                IsBooked = x.IsBooked,
+                HasPlacementConflict = _context.PlacementSessions.Any(p =>
+                    (p.TeacherId == x.TeacherId || p.ClassroomId == x.ClassroomId) &&
                     p.Status != PlacementSessionStatus.Cancelled && p.Status != PlacementSessionStatus.NoShow &&
                     p.StartAtUtc < x.EndAtUtc && p.EndAtUtc > x.StartAtUtc),
                 HasIntakeVisitConflict = _context.EnrollmentRequests.Any(visit =>
