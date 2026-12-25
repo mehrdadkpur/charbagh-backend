@@ -198,11 +198,11 @@ public sealed class LessonSchedulingController : ControllerBase
 
         var startUtc = ToTehranUtc(localDate);
         var endUtc = ToTehranUtc(localDate.AddDays(1));
+        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var alreadyClosed = await _context.BranchCalendarClosures.AnyAsync(x =>
             x.BranchId == _currentBranch.BranchId && x.Date == localDate && x.IsActive, cancellationToken);
         if (alreadyClosed) return Conflict(new { message = "این روز قبلاً در تقویم شعبه مسدود شده است." });
 
-        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var hasLessons = await _context.LessonSessions.AnyAsync(x =>
             x.SessionDate >= localDate && x.SessionDate < localDate.AddDays(1) &&
             x.Status != LessonSessionStatus.Cancelled &&
