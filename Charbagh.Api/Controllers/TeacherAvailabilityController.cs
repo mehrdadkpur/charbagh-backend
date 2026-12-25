@@ -52,8 +52,8 @@ public sealed class TeacherAvailabilityController : ControllerBase
         var isEducationManager = await IsEducationManagerAsync(cancellationToken);
         var teacherId = isTeacherContext ? await GetCurrentTeacherIdAsync(cancellationToken) : null;
         if ((!teacherId.HasValue || !isTeacherContext) && !isEducationManager) return Forbid();
-        var from = fromUtc ?? DateTime.UtcNow.Date;
-        var to = toUtc ?? DateTime.UtcNow.Date.AddMonths(2);
+        var from = fromUtc ?? DateTime.UtcNow.Date.AddDays(-60);
+        var to = toUtc ?? DateTime.UtcNow.Date.AddDays(365);
         var query = _context.TeacherAvailabilitySlots.AsNoTracking()
             .Where(x => x.BranchId == _currentBranch.BranchId && x.StartAtUtc >= from && x.StartAtUtc < to);
         if (isTeacherContext && !isEducationManager && teacherId.HasValue) query = query.Where(x => x.TeacherId == teacherId.Value);
@@ -77,10 +77,8 @@ public sealed class TeacherAvailabilityController : ControllerBase
         var isTeacher = await _ownershipGuard.IsActiveTeacherContextAsync(User, cancellationToken);
         var isManager = await IsEducationManagerAsync(cancellationToken);
         if (!isTeacher && !isManager) return Forbid();
-        var today = ToTehranLocal(DateTime.UtcNow).Date;
         var closures = await _context.BranchCalendarClosures.AsNoTracking()
-            .Where(x => x.BranchId == _currentBranch.BranchId && x.IsActive &&
-                x.Date >= today.AddDays(-60) && x.Date < today.AddDays(60))
+            .Where(x => x.BranchId == _currentBranch.BranchId && x.IsActive)
             .OrderBy(x => x.Date)
             .Select(x => new { x.Id, x.Date, x.Reason })
             .ToListAsync(cancellationToken);
