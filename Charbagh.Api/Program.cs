@@ -194,10 +194,15 @@ builder.Services
                     return;
                 }
 
+                // A valid account session does not require branch membership.
+                // Branch-scoped authorization is checked separately by permission policies.
                 var branchIdValue = context.Principal?
                     .FindFirst("branch_id")?.Value;
 
-                if (!Guid.TryParse(branchIdValue, out var branchId))
+                if (string.IsNullOrWhiteSpace(branchIdValue))
+                    return;
+
+                if (!Guid.TryParse(branchIdValue, out var branchId) || branchId == Guid.Empty)
                 {
                     context.Fail("Invalid branch in authentication token.");
                     return;
