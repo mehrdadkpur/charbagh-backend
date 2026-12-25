@@ -71,32 +71,23 @@ public sealed class LoginHandler : IRequestHandler<LoginCommand, LoginResponse>
             throw new UnauthorizedAccessException(InvalidCredentials);
         }
 
+        // Authentication belongs to the user account, not to a branch membership.
+        // Add branch-scoped claims only when an active membership AND role exist.
         var userBranch = await _userBranchRepository.GetDefaultByUserIdAsync(user.Id, cancellationToken);
-        if (userBranch is null)
-        {
-            const string reason = "No active default branch is assigned to this user.";
-            await RecordFailedAttemptAsync(user.Id, request, reason, cancellationToken);
-            throw new UnauthorizedAccessException(InvalidCredentials);
-        }
+        var activeUserBranchRole = userBranch is not null &&
+            userBranch.IsActive &&
+            userBranch.Branch.IsActive
+                ? userBranch.UserBranchRoles
+                    .Where(x => x.IsActive && x.Role.IsActive)
+                    .OrderBy(x => x.AssignedAt)
+                    .FirstOrDefault()
+                : null;
 
-        var branchId = userBranch.BranchId;
-        var activeUserBranchRole = userBranch.UserBranchRoles
-            .OrderBy(x => x.AssignedAt)
-            .FirstOrDefault();
+        Guid? branchId = activeUserBranchRole is null ? null : userBranch!.BranchId;
+        Guid? roleId = activeUserBranchRole?.Id;
 
-        var hasActiveRole = activeUserBranchRole is not null &&
-            await _permissionChecker.HasAnyActiveRoleAsync(
-                user.Id, branchId, cancellationToken);
-
-        if (!hasActiveRole)
-        {
-            const string reason = "The user has no active role in the default branch.";
-            await RecordFailedAttemptAsync(user.Id, request, reason, cancellationToken);
-            throw new UnauthorizedAccessException(InvalidCredentials);
-        }
         var accessToken = _jwtTokenGenerator.GenerateToken(
-            user.Id, branchId, user.Mobile, user.FullName, user.SecurityStamp,
-            activeUserBranchRole!.Id);
+            user.Id, branchId, user.Mobile, user.FullName, user.SecurityStamp, roleId);
 
         var loginHistory = LoginHistory.Create(
             user.Id, request.Mobile, isSuccessful: true,
@@ -104,14 +95,14 @@ public sealed class LoginHandler : IRequestHandler<LoginCommand, LoginResponse>
 
         var refreshTokenValue = _refreshTokenGenerator.Generate();
         var refreshTokenExpiresAt = DateTime.UtcNow.AddDays(_jwtSettings.RefreshTokenDays);
-        var refreshToken = Charbagh.Domain.Entities.Identity.RefreshToken.Create(user.Id, refreshTokenValue, refreshTokenExpiresAt,request.IpAddress, request.UserAgent, loginHistoryId: loginHistory.Id, branchId: branchId, userBranchRoleId: activeUserBranchRole.Id);
+        var refreshToken = Charbagh.Domain.Entities.Identity.RefreshToken.Create(user.Id, refreshTokenValue, refreshTokenExpiresAt, request.IpAddress, request.UserAgent, loginHistoryId: loginHistory.Id, branchId: branchId, userBranchRoleId: roleId);
 
         await _loginHistoryRepository.AddAsync(loginHistory, cancellationToken);
         await _refreshTokenRepository.AddAsync(refreshToken, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return new LoginResponse(
-            user.Id, branchId, activeUserBranchRole!.Id, user.FirstName, user.LastName, user.Mobile,
+            user.Id, branchId ?? Guid.Empty, roleId ?? Guid.Empty, user.FirstName, user.LastName, user.Mobile,
             user.FullName, accessToken, refreshTokenValue);
     }
 
