@@ -187,6 +187,27 @@ public sealed class LessonSchedulingController : ControllerBase
                 ClassroomName = x.Classroom.Name
             }).ToListAsync(cancellationToken);
 
+        var visits = await _context.EnrollmentRequests.AsNoTracking()
+            .Where(x => x.Status == EnrollmentRequestStatus.Approved && !x.IntakeCompletedAt.HasValue &&
+                x.VisitStartAtUtc.HasValue && x.VisitEndAtUtc.HasValue &&
+                x.VisitStartAtUtc >= from && x.VisitStartAtUtc < to &&
+                x.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive))
+            .OrderBy(x => x.VisitStartAtUtc)
+            .Select(x => new
+            {
+                x.Id,
+                StudentId = x.StudentId,
+                StudentName = x.Student.User.FirstName + " " + x.Student.User.LastName,
+                TeacherId = x.TeacherId,
+                TeacherName = x.Teacher == null ? null : x.Teacher.User.FirstName + " " + x.Teacher.User.LastName,
+                InstrumentId = x.InstrumentId,
+                InstrumentName = x.Instrument.Name,
+                StartAtUtc = x.VisitStartAtUtc!.Value,
+                EndAtUtc = x.VisitEndAtUtc!.Value,
+                ClassroomId = x.VisitClassroomId,
+                ClassroomName = x.VisitClassroom == null ? null : x.VisitClassroom.Name
+            }).ToListAsync(cancellationToken);
+
         var availability = await _context.TeacherAvailabilitySlots.AsNoTracking()
             .Where(x => x.BranchId == _currentBranch.BranchId &&
                 x.StartAtUtc >= from && x.StartAtUtc < to &&
@@ -211,7 +232,7 @@ public sealed class LessonSchedulingController : ControllerBase
             .Select(x => new { x.Id, x.Date, x.Reason })
             .ToListAsync(cancellationToken);
 
-        return Ok(new { lessons, placements, availability, closures });
+        return Ok(new { lessons, placements, visits, availability, closures });
     }
 
     [HttpPost("closures")]
@@ -352,8 +373,8 @@ public sealed class LessonSchedulingController : ControllerBase
             x.StartTime.Value < localEnd.TimeOfDay && x.EndTime.Value > localStart.TimeOfDay,
             cancellationToken);
         var visitOverlap = await _context.EnrollmentRequests.AnyAsync(x =>
-            x.VisitClassroomId == slot.ClassroomId &&
-            x.Status == EnrollmentRequestStatus.Approved &&
+            (x.VisitClassroomId == slot.ClassroomId || x.StudentId == assignment.StudentId || x.TeacherId == assignment.TeacherId) &&
+            x.Status == EnrollmentRequestStatus.Approved && !x.IntakeCompletedAt.HasValue &&
             x.VisitStartAtUtc < slot.EndAtUtc && x.VisitEndAtUtc > slot.StartAtUtc,
             cancellationToken);
         var placementOverlap = await _context.PlacementSessions.AnyAsync(x =>
@@ -478,7 +499,8 @@ public sealed class LessonSchedulingController : ControllerBase
             x.StartTime.Value < localEnd.TimeOfDay && x.EndTime.Value > localStart.TimeOfDay,
             cancellationToken);
         var visitOverlap = await _context.EnrollmentRequests.AnyAsync(x =>
-            x.VisitClassroomId == newSlot.ClassroomId && x.Status == EnrollmentRequestStatus.Approved &&
+            (x.VisitClassroomId == newSlot.ClassroomId || x.StudentId == assignment.StudentId || x.TeacherId == assignment.TeacherId) &&
+            x.Status == EnrollmentRequestStatus.Approved && !x.IntakeCompletedAt.HasValue &&
             x.VisitStartAtUtc < newSlot.EndAtUtc && x.VisitEndAtUtc > newSlot.StartAtUtc,
             cancellationToken);
         var placementOverlap = await _context.PlacementSessions.AnyAsync(x =>
