@@ -165,7 +165,8 @@ public sealed class LessonSchedulingController : ControllerBase
             .Select(x => new
             {
                 x.Id, x.TeacherId, TeacherName = x.Teacher.User.FirstName + " " + x.Teacher.User.LastName,
-                x.StartAtUtc, x.EndAtUtc, x.IsActive,
+                x.StartAtUtc, x.EndAtUtc,
+                IsActive = x.IsActive && !_context.BranchCalendarClosures.Any(c => c.BranchId == x.BranchId && c.IsActive && x.StartAtUtc >= c.Date.AddMinutes(-210) && x.StartAtUtc < c.Date.AddDays(1).AddMinutes(-210)),
                 IsBooked = x.IsBooked || _context.PlacementSessions.Any(p =>
                     p.TeacherId == x.TeacherId &&
                     p.Status != PlacementSessionStatus.Cancelled && p.Status != PlacementSessionStatus.NoShow &&
@@ -217,13 +218,12 @@ public sealed class LessonSchedulingController : ControllerBase
         if (hasLessons || hasPlacements || hasVisits)
             return Conflict(new { message = "برای این روز کلاس، تعیین سطح یا مراجعه حضوری برنامه‌ریزی شده است؛ ابتدا برنامه‌های موجود را تعیین تکلیف کنید." });
 
-        var slots = await _context.TeacherAvailabilitySlots
-            .Where(x => x.BranchId == _currentBranch.BranchId && x.IsActive && x.StartAtUtc < endUtc && x.EndAtUtc > startUtc)
-            .ToListAsync(cancellationToken);
-        if (slots.Any(x => x.IsBooked))
+        var hasBookedSlots = await _context.TeacherAvailabilitySlots.AnyAsync(x =>
+            x.BranchId == _currentBranch.BranchId && x.IsActive && x.IsBooked &&
+            x.StartAtUtc < endUtc && x.EndAtUtc > startUtc, cancellationToken);
+        if (hasBookedSlots)
             return Conflict(new { message = "این روز دارای بازه رزروشده است و ابتدا باید برنامه آن جلسه تعیین تکلیف شود." });
 
-        foreach (var slot in slots) slot.Deactivate();
         var closure = BranchCalendarClosure.Create(_currentBranch.BranchId, localDate, request.Reason, _currentUser.UserId);
         _context.BranchCalendarClosures.Add(closure);
         await _context.SaveChangesAsync(cancellationToken);
