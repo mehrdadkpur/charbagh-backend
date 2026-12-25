@@ -400,6 +400,141 @@ public sealed class LessonSchedulingController : ControllerBase
         });
     }
 
+    [HttpPost("{sessionId:guid}/reschedule")]
+    public async Task<IActionResult> Reschedule(Guid sessionId, [FromBody] RescheduleLessonRequest request, CancellationToken cancellationToken)
+    {
+        if (!await IsEducationManagerAsync(cancellationToken)) return Forbid();
+        if (request.AvailabilitySlotId == Guid.Empty)
+            return BadRequest(new { message = "بازه زمانی جدید معتبر الزامی است." });
+        if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 500)
+            return BadRequest(new { message = "دلیل تغییر زمان الزامی و حداکثر ۵۰۰ نویسه است." });
+
+        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var session = await _context.LessonSessions
+            .Include(x => x.LessonAssignment).ThenInclude(x => x.Student).ThenInclude(x => x.User)
+            .Include(x => x.LessonAssignment).ThenInclude(x => x.Teacher).ThenInclude(x => x.User)
+            .Include(x => x.LessonAssignment).ThenInclude(x => x.Instrument)
+            .FirstOrDefaultAsync(x => x.Id == sessionId &&
+                x.LessonAssignment.Student.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive) &&
+                x.LessonAssignment.Teacher.User.UserBranches.Any(b => b.BranchId == _currentBranch.BranchId && b.IsActive && b.Branch.IsActive),
+                cancellationToken);
+        if (session is null) return NotFound(new { message = "جلسه متعلق به شعبه جاری پیدا نشد." });
+        if (session.Status != LessonSessionStatus.Scheduled)
+            return Conflict(new { message = "فقط کلاس برنامه‌ریزی‌شده‌ای که هنوز شروع نشده قابل تغییر زمان است." });
+        if (session.StartTime.HasValue && session.SessionDate.Date == ToTehranLocal(DateTime.UtcNow).Date &&
+            session.StartTime.Value <= ToTehranLocal(DateTime.UtcNow).TimeOfDay)
+            return Conflict(new { message = "زمان شروع این کلاس فرا رسیده است و دیگر قابل جابه‌جایی نیست." });
+
+        var assignment = session.LessonAssignment;
+        if (assignment.Teacher.Status != TeacherStatus.Active)
+            return Conflict(new { message = "مدرس این تخصیص فعال نیست." });
+        var oldSlot = await _context.TeacherAvailabilitySlots
+            .FirstOrDefaultAsync(x => x.LessonSessionId == session.Id && x.IsBooked &&
+                x.LessonAssignmentId == assignment.Id, cancellationToken);
+        if (oldSlot is null)
+            return Conflict(new { message = "بازه رزروشده قبلی پیدا نشد؛ برای جلوگیری از آزادسازی اشتباه، تغییر زمان انجام نشد." });
+        if (oldSlot.Id == request.AvailabilitySlotId)
+            return BadRequest(new { message = "بازه انتخابی با زمان فعلی کلاس یکسان است." });
+
+        var newSlot = await _context.TeacherAvailabilitySlots
+            .FirstOrDefaultAsync(x => x.Id == request.AvailabilitySlotId &&
+                x.TeacherId == assignment.TeacherId && x.BranchId == _currentBranch.BranchId &&
+                x.IsActive && !x.IsBooked && x.StartAtUtc > DateTime.UtcNow &&
+                x.Teacher.Status == TeacherStatus.Active && x.Classroom.IsActive &&
+                x.Classroom.BranchId == _currentBranch.BranchId, cancellationToken);
+        if (newSlot is null)
+            return Conflict(new { message = "بازه جدید دیگر آزاد نیست یا به مدرس و شعبه این کلاس تعلق ندارد." });
+
+        var localStart = ToTehranLocal(newSlot.StartAtUtc);
+        var localEnd = ToTehranLocal(newSlot.EndAtUtc);
+        if (await _context.BranchCalendarClosures.AnyAsync(x =>
+            x.BranchId == _currentBranch.BranchId && x.IsActive && x.Date == localStart.Date, cancellationToken))
+            return Conflict(new { message = "روز انتخاب‌شده در تقویم شعبه تعطیل یا مسدود است." });
+
+        var overlap = await _context.LessonSessions.AnyAsync(x =>
+            x.Id != session.Id &&
+            (x.LessonAssignment.TeacherId == assignment.TeacherId ||
+             x.LessonAssignment.StudentId == assignment.StudentId ||
+             x.ClassroomId == newSlot.ClassroomId) &&
+            x.Status == LessonSessionStatus.Scheduled &&
+            x.SessionDate >= localStart.Date && x.SessionDate < localStart.Date.AddDays(1) &&
+            x.StartTime.HasValue && x.EndTime.HasValue &&
+            x.StartTime.Value < localEnd.TimeOfDay && x.EndTime.Value > localStart.TimeOfDay,
+            cancellationToken);
+        var visitOverlap = await _context.EnrollmentRequests.AnyAsync(x =>
+            x.VisitClassroomId == newSlot.ClassroomId && x.Status == EnrollmentRequestStatus.Approved &&
+            x.VisitStartAtUtc < newSlot.EndAtUtc && x.VisitEndAtUtc > newSlot.StartAtUtc,
+            cancellationToken);
+        var placementOverlap = await _context.PlacementSessions.AnyAsync(x =>
+            (x.TeacherId == assignment.TeacherId ||
+             x.EnrollmentRequest.StudentId == assignment.StudentId ||
+             x.ClassroomId == newSlot.ClassroomId) &&
+            x.Status != PlacementSessionStatus.Cancelled && x.Status != PlacementSessionStatus.NoShow &&
+            x.StartAtUtc < newSlot.EndAtUtc && x.EndAtUtc > newSlot.StartAtUtc,
+            cancellationToken);
+        if (overlap || visitOverlap || placementOverlap)
+            return Conflict(new { message = "زمان جدید با برنامه مدرس، هنرجو، اتاق، مراجعه حضوری یا تعیین سطح تداخل دارد." });
+
+        if (assignment.Status == LessonAssignmentStatus.Active)
+        {
+            var lastCompleted = await _context.LessonSessions
+                .Where(x => x.LessonAssignmentId == assignment.Id && x.Status == LessonSessionStatus.Completed)
+                .OrderByDescending(x => x.SessionDate).ThenByDescending(x => x.StartTime)
+                .Select(x => new { x.Id }).FirstOrDefaultAsync(cancellationToken);
+            if (lastCompleted is not null && !await _context.LessonCardexes.AnyAsync(cardex =>
+                cardex.LessonSessionId == lastCompleted.Id && cardex.InvoiceId.HasValue &&
+                cardex.Invoice != null && cardex.Invoice.Status == InvoiceStatus.Paid, cancellationToken))
+                return Conflict(new { message = "فاکتور آخرین جلسه برگزارشده هنوز تسویه نشده است؛ ابتدا وضعیت مالی را تعیین تکلیف کنید." });
+        }
+
+        var oldDateText = session.SessionDate.ToString("yyyy/MM/dd");
+        var oldTimeText = (session.StartTime?.ToString(@"hh\:mm") ?? "—") + " تا " + (session.EndTime?.ToString(@"hh\:mm") ?? "—");
+        var newDateText = localStart.ToString("yyyy/MM/dd");
+        var newTimeText = localStart.ToString("HH:mm") + " تا " + localEnd.ToString("HH:mm");
+        var auditCardex = await _context.LessonCardexes.FirstOrDefaultAsync(x => x.LessonSessionId == session.Id, cancellationToken);
+        if (auditCardex is null)
+        {
+            auditCardex = LessonCardex.Create(session.Id);
+            _context.LessonCardexes.Add(auditCardex);
+        }
+
+        oldSlot.Release(assignment.Id, session.Id);
+        newSlot.Reserve(assignment.Id, session.Id);
+        session.Update(localStart.Date, localStart.TimeOfDay, localEnd.TimeOfDay,
+            (int)(newSlot.EndAtUtc - newSlot.StartAtUtc).TotalMinutes, "تغییر زمان توسط مسئول آموزش");
+        session.AssignClassroom(newSlot.ClassroomId);
+        _context.LessonCardexAudits.Add(LessonCardexAudit.Create(
+            auditCardex.Id, "Rescheduled",
+            $"از {oldDateText} ساعت {oldTimeText} به {newDateText} ساعت {newTimeText} منتقل شد. دلیل: {request.Reason.Trim()}",
+            _currentUser.UserId));
+
+        var recipients = await _context.Students.Where(x => x.Id == assignment.StudentId)
+            .Select(x => new
+            {
+                StudentUserId = x.UserId,
+                ParentUserIds = x.StudentParents.Where(link => link.Parent.Status == ParentStatus.Active)
+                    .Select(link => link.Parent.UserId).ToList()
+            }).FirstAsync(cancellationToken);
+        var recipientIds = recipients.ParentUserIds.Append(recipients.StudentUserId)
+            .Append(assignment.Teacher.UserId).Where(x => x != Guid.Empty).Distinct();
+        foreach (var recipientId in recipientIds)
+        {
+            var isTeacher = recipientId == assignment.Teacher.UserId;
+            _context.UserNotifications.Add(UserNotification.Create(
+                recipientId, "LessonRescheduled", "زمان جلسه آموزشی تغییر کرد",
+                $"جلسه {assignment.Instrument.Name} از {oldDateText} ساعت {oldTimeText} به {newDateText} ساعت {newTimeText} منتقل شد.",
+                isTeacher ? "/teacher/schedule" : "/profile"));
+        }
+
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return Ok(new
+        {
+            session.Id, session.SessionDate, session.StartTime, session.EndTime,
+            session.DurationMinutes, session.ClassroomId, AvailabilitySlotId = newSlot.Id
+        });
+    }
+
     private async Task<bool> IsEducationManagerAsync(CancellationToken cancellationToken)
     {
         if (!_currentBranch.HasBranch ||
@@ -434,3 +569,4 @@ public sealed class LessonSchedulingController : ControllerBase
 
 public sealed record ScheduleLessonRequest(Guid AssignmentId, Guid AvailabilitySlotId);
 public sealed record CreateCalendarClosureRequest(DateTime Date, string Reason);
+public sealed record RescheduleLessonRequest(Guid AvailabilitySlotId, string Reason);
