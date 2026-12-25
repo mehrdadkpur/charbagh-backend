@@ -2,7 +2,7 @@ using Charbagh.Domain.Entities.Branches;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
-namespace Charbagh.Infrastructure.Persistence.MyConfigurations.Branch;
+namespace Charbagh.Infrastructure.Persistence.MyConfigurations.Branches;
 
 public sealed class BranchCalendarClosureConfiguration : IEntityTypeConfiguration<BranchCalendarClosure>
 {
