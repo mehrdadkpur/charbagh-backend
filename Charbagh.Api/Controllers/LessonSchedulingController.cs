@@ -383,7 +383,7 @@ public sealed class LessonSchedulingController : ControllerBase
             x.StartAtUtc < slot.EndAtUtc && x.EndAtUtc > slot.StartAtUtc,
             cancellationToken);
         if (overlap || visitOverlap || placementOverlap)
-            return Conflict(new { message = "این بازه با برنامه مدرس، اتاق، مراجعه حضوری یا جلسه تعیین سطح تداخل دارد." });
+            return Conflict(new { message = "این بازه با برنامه مدرس، هنرجو، اتاق، مراجعه حضوری یا جلسه تعیین سطح تداخل دارد." });
 
         if (assignment.SessionFee <= 0)
             return Conflict(new { message = "هزینه هر جلسه برای این تخصیص تعیین نشده است." });
