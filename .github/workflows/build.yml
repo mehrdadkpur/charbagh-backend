@@ -24,6 +24,9 @@ jobs:
       - name: Restore
         run: dotnet restore Charbagh.Api/Charbagh.Api.csproj
 
+      - name: Run domain lifecycle regression tests
+        run: dotnet test tests/Charbagh.Domain.Tests/Charbagh.Domain.Tests.csproj --configuration Release
+
       - name: Build
         run: dotnet build Charbagh.Api/Charbagh.Api.csproj --configuration Release --no-restore
 
