@@ -298,13 +298,13 @@ public sealed class AuthenticationController : ControllerBase
             user.Id, branchId, user.Mobile, user.FullName, user.SecurityStamp, roleId);
         var refreshTokenValue = _refreshTokenGenerator.Generate();
         var refreshDays = _configuration.GetValue<int?>("Jwt:RefreshTokenDays") ?? 30;
-        var refreshToken = RefreshToken.Create(
-            user.Id, refreshTokenValue, DateTime.UtcNow.AddDays(refreshDays),
-            HttpContext.Connection.RemoteIpAddress?.ToString(),
-            Request.Headers["User-Agent"].ToString(), loginHistoryId: null, branchId: branchId, userBranchRoleId: roleId);
         var history = LoginHistory.Create(user.Id, mobile, true,
             ipAddress: HttpContext.Connection.RemoteIpAddress?.ToString(),
             userAgent: Request.Headers["User-Agent"].ToString());
+        var refreshToken = RefreshToken.Create(
+            user.Id, refreshTokenValue, DateTime.UtcNow.AddDays(refreshDays),
+            HttpContext.Connection.RemoteIpAddress?.ToString(),
+            Request.Headers["User-Agent"].ToString(), loginHistoryId: history.Id, branchId: branchId, userBranchRoleId: roleId);
         user.RecordLogin();
         _context.RefreshTokens.Add(refreshToken);
         _context.LoginHistories.Add(history);
@@ -513,6 +513,121 @@ public sealed class AuthenticationController : ControllerBase
             branchId = selected.BranchId,
             activeRoleId = selected.Id
         });
+    }
+
+
+    [Authorize]
+    [HttpGet("sessions")]
+    public async Task<IActionResult> GetMySessions(CancellationToken cancellationToken)
+    {
+        var userId = _currentUser.UserId;
+        var currentRefreshToken = Request.Headers["X-Refresh-Token"].ToString();
+        Guid? currentLoginHistoryId = null;
+
+        if (!string.IsNullOrWhiteSpace(currentRefreshToken))
+        {
+            currentLoginHistoryId = await _context.RefreshTokens
+                .AsNoTracking()
+                .Where(x => x.UserId == userId && x.Token == currentRefreshToken)
+                .Select(x => x.LoginHistoryId)
+                .SingleOrDefaultAsync(cancellationToken);
+        }
+
+        var now = DateTime.UtcNow;
+        var sessions = await _context.LoginHistories
+            .AsNoTracking()
+            .Where(x => x.UserId == userId && x.IsSuccessful)
+            .OrderByDescending(x => x.LoginAt)
+            .Select(x => new
+            {
+                id = x.Id,
+                loginAt = x.LoginAt,
+                logoutAt = x.LogoutAt,
+                ipAddress = x.IpAddress,
+                userAgent = x.UserAgent,
+                deviceName = x.DeviceName,
+                isActive = _context.RefreshTokens.Any(token =>
+                    token.LoginHistoryId == x.Id &&
+                    token.UserId == userId &&
+                    token.ExpiresAt > now &&
+                    token.RevokedAt == null),
+                isCurrent = currentLoginHistoryId.HasValue && currentLoginHistoryId.Value == x.Id
+            })
+            .Take(50)
+            .ToListAsync(cancellationToken);
+
+        return Ok(sessions);
+    }
+
+    [Authorize]
+    [HttpPost("sessions/{loginHistoryId:guid}/revoke")]
+    public async Task<IActionResult> RevokeMySession(
+        Guid loginHistoryId,
+        CancellationToken cancellationToken)
+    {
+        var userId = _currentUser.UserId;
+        var history = await _context.LoginHistories.FirstOrDefaultAsync(
+            x => x.Id == loginHistoryId && x.UserId == userId && x.IsSuccessful,
+            cancellationToken);
+        if (history is null)
+            return NotFound(new { message = "نشست موردنظر پیدا نشد." });
+
+        var now = DateTime.UtcNow;
+        var tokens = await _context.RefreshTokens
+            .Where(x => x.UserId == userId && x.LoginHistoryId == loginHistoryId &&
+                x.ExpiresAt > now && x.RevokedAt == null)
+            .ToListAsync(cancellationToken);
+
+        foreach (var token in tokens)
+            token.Revoke();
+
+        history.RecordLogout();
+        await _context.SaveChangesAsync(cancellationToken);
+
+        var currentToken = Request.Headers["X-Refresh-Token"].ToString();
+        var isCurrent = !string.IsNullOrWhiteSpace(currentToken) &&
+            await _context.RefreshTokens.AnyAsync(x =>
+                x.UserId == userId && x.Token == currentToken &&
+                x.LoginHistoryId == loginHistoryId, cancellationToken);
+
+        return Ok(new { revoked = tokens.Count, isCurrent });
+    }
+
+    [Authorize]
+    [HttpPost("sessions/revoke-all")]
+    public async Task<IActionResult> RevokeAllMySessions(CancellationToken cancellationToken)
+    {
+        var userId = _currentUser.UserId;
+        var user = await _context.Users.FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
+        if (user is null) return NotFound();
+
+        var now = DateTime.UtcNow;
+        var tokens = await _context.RefreshTokens
+            .Where(x => x.UserId == userId && x.ExpiresAt > now && x.RevokedAt == null)
+            .ToListAsync(cancellationToken);
+
+        foreach (var token in tokens)
+            token.Revoke();
+
+        var historyIds = tokens
+            .Where(x => x.LoginHistoryId.HasValue)
+            .Select(x => x.LoginHistoryId!.Value)
+            .Distinct()
+            .ToArray();
+
+        if (historyIds.Length > 0)
+        {
+            var histories = await _context.LoginHistories
+                .Where(x => x.UserId == userId && historyIds.Contains(x.Id))
+                .ToListAsync(cancellationToken);
+            foreach (var history in histories)
+                history.RecordLogout();
+        }
+
+        user.RegenerateSecurityStamp();
+        await _context.SaveChangesAsync(cancellationToken);
+
+        return Ok(new { revokedSessions = historyIds.Length, revokedTokens = tokens.Count });
     }
 
     [HttpGet("current-branch")]
