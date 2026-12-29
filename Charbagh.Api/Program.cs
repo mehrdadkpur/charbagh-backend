@@ -194,29 +194,37 @@ builder.Services
                     return;
                 }
 
-                // A valid account session does not require branch membership.
-                // Branch-scoped authorization is checked separately by permission policies.
+                // Account-only sessions are valid, but they must not carry a branch-role claim.
                 var branchIdValue = context.Principal?
                     .FindFirst("branch_id")?.Value;
+                var userBranchRoleIdValue = context.Principal?
+                    .FindFirst("user_branch_role_id")?.Value;
 
                 if (string.IsNullOrWhiteSpace(branchIdValue))
-                    return;
-
-                if (!Guid.TryParse(branchIdValue, out var branchId) || branchId == Guid.Empty)
                 {
-                    context.Fail("Invalid branch in authentication token.");
+                    if (!string.IsNullOrWhiteSpace(userBranchRoleIdValue))
+                        context.Fail("A branch role cannot be used without a branch context.");
+
+                    return;
+                }
+
+                if (!Guid.TryParse(branchIdValue, out var branchId) || branchId == Guid.Empty ||
+                    !Guid.TryParse(userBranchRoleIdValue, out var userBranchRoleId) ||
+                    userBranchRoleId == Guid.Empty)
+                {
+                    context.Fail("Invalid branch role context in authentication token.");
                     return;
                 }
 
                 var permissionChecker = context.HttpContext.RequestServices
                     .GetRequiredService<IPermissionChecker>();
 
-                var hasActiveRole = await permissionChecker.HasAnyActiveRoleAsync(
-                    userId, branchId, cancellationToken);
+                var hasActiveRole = await permissionChecker.HasActiveRoleAsync(
+                    userId, branchId, userBranchRoleId, cancellationToken);
 
                 if (!hasActiveRole)
                 {
-                    context.Fail("No active role is assigned to this user in the selected branch.");
+                    context.Fail("The branch role in this session is no longer active.");
                 }
             }
         };
