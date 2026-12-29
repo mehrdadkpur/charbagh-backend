@@ -60,6 +60,14 @@ public sealed class RefreshTokenRepository : IRefreshTokenRepository
                 cancellationToken);
     }
 
+    public async Task<RefreshToken?> GetTrackedByTokenAsync(
+        string token,
+        CancellationToken cancellationToken)
+    {
+        return await _context.RefreshTokens
+            .FirstOrDefaultAsync(x => x.Token == token, cancellationToken);
+    }
+
     public async Task<bool> TryRotateAsync(
         string currentToken,
         RefreshToken replacement,
