@@ -10,6 +10,8 @@ namespace Charbagh.Application.Abstractions.Persistence
 
         Task<RefreshToken?> GetForUpdateAsync(string token, CancellationToken cancellationToken);
 
+        Task<RefreshToken?> GetTrackedByTokenAsync(string token, CancellationToken cancellationToken);
+
         Task<bool> TryRotateAsync(
             string currentToken,
             RefreshToken replacement,
