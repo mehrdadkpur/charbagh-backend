@@ -25,7 +25,7 @@ public sealed class LogoutHandler : IRequestHandler<LogoutCommand>
         if (string.IsNullOrWhiteSpace(request.RefreshToken))
             throw new ArgumentException("Refresh token is required.", nameof(request.RefreshToken));
 
-        var refreshToken = await _refreshTokenRepository.GetForUpdateAsync(
+        var refreshToken = await _refreshTokenRepository.GetTrackedByTokenAsync(
             request.RefreshToken, cancellationToken);
 
         if (refreshToken is null || refreshToken.IsRevoked)
