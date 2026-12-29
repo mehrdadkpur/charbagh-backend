@@ -72,10 +72,12 @@ public sealed class RefreshTokenRepository : IRefreshTokenRepository
             IsolationLevel.Serializable,
             cancellationToken);
 
+        // SQL Server update locks prevent two refresh requests from both
+        // reading the same active row before either one attempts to revoke it.
         var current = await _context.RefreshTokens
-            .FirstOrDefaultAsync(
-                x => x.Token == currentToken,
-                cancellationToken);
+            .FromSqlInterpolated(
+                $"SELECT * FROM [RefreshTokens] WITH (UPDLOCK, ROWLOCK, HOLDLOCK) WHERE [Token] = {currentToken}")
+            .FirstOrDefaultAsync(cancellationToken);
 
         if (current is null ||
             !current.IsActive ||
