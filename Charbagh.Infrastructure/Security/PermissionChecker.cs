@@ -35,6 +35,34 @@ public sealed class PermissionChecker : IPermissionChecker
                 cancellationToken);
     }
 
+    public async Task<bool> HasActiveRoleAsync(
+        Guid userId,
+        Guid branchId,
+        Guid userBranchRoleId,
+        CancellationToken cancellationToken)
+    {
+        if (userId == Guid.Empty ||
+            branchId == Guid.Empty ||
+            userBranchRoleId == Guid.Empty)
+        {
+            return false;
+        }
+
+        return await _context.UserBranchRoles
+            .AsNoTracking()
+            .AnyAsync(
+                userBranchRole =>
+                    userBranchRole.Id == userBranchRoleId &&
+                    userBranchRole.UserBranch.UserId == userId &&
+                    userBranchRole.UserBranch.User.Status == UserStatus.Active &&
+                    userBranchRole.UserBranch.BranchId == branchId &&
+                    userBranchRole.UserBranch.IsActive &&
+                    userBranchRole.UserBranch.Branch.IsActive &&
+                    userBranchRole.IsActive &&
+                    userBranchRole.Role.IsActive,
+                cancellationToken);
+    }
+
     public async Task<bool> HasPermissionAsync(
         Guid userId,
         Guid branchId,
