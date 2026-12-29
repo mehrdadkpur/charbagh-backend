@@ -10,6 +10,11 @@ namespace Charbagh.Application.Abstractions.Persistence
 
         Task<RefreshToken?> GetForUpdateAsync(string token, CancellationToken cancellationToken);
 
+        Task<bool> TryRotateAsync(
+            string currentToken,
+            RefreshToken replacement,
+            CancellationToken cancellationToken);
+
         Task<IReadOnlyList<RefreshToken>> GetAllAsync(CancellationToken cancellationToken);
 
         Task<IReadOnlyList<RefreshToken>> GetByUserIdAsync(Guid userId, CancellationToken cancellationToken);
