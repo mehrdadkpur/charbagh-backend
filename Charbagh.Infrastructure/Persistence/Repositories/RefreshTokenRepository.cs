@@ -2,6 +2,7 @@
 using Charbagh.Domain.Entities.Identity;
 using Charbagh.Infrastructure.Persistence.Context;
 using Microsoft.EntityFrameworkCore;
+using System.Data;
 
 namespace Charbagh.Infrastructure.Persistence.Repositories;
 
@@ -49,10 +50,50 @@ public sealed class RefreshTokenRepository : IRefreshTokenRepository
         string token,
         CancellationToken cancellationToken)
     {
+        // The handler uses this detached snapshot to resolve the account and
+        // branch context. The authoritative active-state check happens again
+        // inside TryRotateAsync under a serializable transaction.
         return await _context.RefreshTokens
+            .AsNoTracking()
             .FirstOrDefaultAsync(
                 x => x.Token == token,
                 cancellationToken);
+    }
+
+    public async Task<bool> TryRotateAsync(
+        string currentToken,
+        RefreshToken replacement,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(currentToken))
+            return false;
+
+        await using var transaction = await _context.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable,
+            cancellationToken);
+
+        var current = await _context.RefreshTokens
+            .FirstOrDefaultAsync(
+                x => x.Token == currentToken,
+                cancellationToken);
+
+        if (current is null ||
+            !current.IsActive ||
+            current.UserId != replacement.UserId)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
+
+        // Revoke the old token and insert its replacement in one transaction.
+        // Serializable isolation ensures concurrent refresh requests cannot
+        // both observe and rotate the same active token.
+        current.Replace(replacement.Token);
+        await _context.RefreshTokens.AddAsync(replacement, cancellationToken);
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return true;
     }
 
     public async Task<IReadOnlyList<RefreshToken>> GetAllAsync(
@@ -95,5 +136,4 @@ public sealed class RefreshTokenRepository : IRefreshTokenRepository
             .OrderByDescending(x => x.CreatedAt)
             .ToListAsync(cancellationToken);
     }
-
 }
