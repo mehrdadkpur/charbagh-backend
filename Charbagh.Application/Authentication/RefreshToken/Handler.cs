@@ -1,6 +1,5 @@
 using Charbagh.Application.Abstractions.Persistence;
 using Charbagh.Application.Abstractions.Security;
-using Charbagh.Application.Common.Exceptions;
 using MediatR;
 
 namespace Charbagh.Application.Authentication.RefreshToken;
@@ -11,29 +10,23 @@ public sealed class RefreshTokenHandler
     private readonly IRefreshTokenRepository _refreshTokenRepository;
     private readonly IUserRepository _userRepository;
     private readonly IUserBranchRepository _userBranchRepository;
-    private readonly IPermissionChecker _permissionChecker;
     private readonly IJwtTokenGenerator _jwtTokenGenerator;
     private readonly IRefreshTokenGenerator _refreshTokenGenerator;
-    private readonly IUnitOfWork _unitOfWork;
     private readonly JwtSettings _jwtSettings;
 
     public RefreshTokenHandler(
         IRefreshTokenRepository refreshTokenRepository,
         IUserRepository userRepository,
         IUserBranchRepository userBranchRepository,
-        IPermissionChecker permissionChecker,
         IJwtTokenGenerator jwtTokenGenerator,
         IRefreshTokenGenerator refreshTokenGenerator,
-        IUnitOfWork unitOfWork,
         JwtSettings jwtSettings)
     {
         _refreshTokenRepository = refreshTokenRepository;
         _userRepository = userRepository;
         _userBranchRepository = userBranchRepository;
-        _permissionChecker = permissionChecker;
         _jwtTokenGenerator = jwtTokenGenerator;
         _refreshTokenGenerator = refreshTokenGenerator;
-        _unitOfWork = unitOfWork;
         _jwtSettings = jwtSettings;
     }
 
@@ -51,13 +44,9 @@ public sealed class RefreshTokenHandler
                 request.RefreshToken,
                 cancellationToken);
 
-        if (currentRefreshToken is null)
+        if (currentRefreshToken is null || !currentRefreshToken.IsActive)
             throw new UnauthorizedAccessException(
-                "Invalid refresh token.");
-
-        if (!currentRefreshToken.IsActive)
-            throw new UnauthorizedAccessException(
-                "Refresh token is expired or revoked.");
+                "Refresh token is invalid, expired, or revoked.");
 
         var user =
             await _userRepository.GetByIdAsync(
@@ -100,12 +89,9 @@ public sealed class RefreshTokenHandler
                 user.SecurityStamp,
                 roleId);
 
-        var newRefreshTokenValue =
-            _refreshTokenGenerator.Generate();
-
+        var newRefreshTokenValue = _refreshTokenGenerator.Generate();
         var newRefreshTokenExpiresAt =
-            DateTime.UtcNow.AddDays(
-                _jwtSettings.RefreshTokenDays);
+            DateTime.UtcNow.AddDays(_jwtSettings.RefreshTokenDays);
 
         var newRefreshToken =
             Charbagh.Domain.Entities.Identity.RefreshToken.Create(
@@ -119,15 +105,16 @@ public sealed class RefreshTokenHandler
                 branchId,
                 roleId);
 
-        currentRefreshToken.Replace(
-            newRefreshTokenValue);
-
-        await _refreshTokenRepository.AddAsync(
+        // The repository re-reads and validates the old token while holding a
+        // serializable transaction. Only one concurrent request can rotate it.
+        var rotated = await _refreshTokenRepository.TryRotateAsync(
+            request.RefreshToken,
             newRefreshToken,
             cancellationToken);
 
-        await _unitOfWork.SaveChangesAsync(
-            cancellationToken);
+        if (!rotated)
+            throw new UnauthorizedAccessException(
+                "Refresh token has already been used, expired, or revoked.");
 
         return new RefreshTokenResponse(
             newAccessToken,
